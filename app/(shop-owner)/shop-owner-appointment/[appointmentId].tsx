@@ -988,6 +988,9 @@ export default function ShopOwnerAppointmentDetailScreen() {
           <Text style={styles.serviceName}>
             {appointment.service_snapshot.name}
           </Text>
+          <Text style={{color: '#D4DAE1', marginTop: 6, fontWeight: '600'}}>
+            Staff: {appointment.staff_name_snapshot ?? 'Not assigned'}
+          </Text>
 
           <View style={styles.heroPriceRow}>
             <Text style={styles.heroPrice}>

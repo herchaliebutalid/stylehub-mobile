@@ -1,4 +1,3 @@
-
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import type { ComponentProps } from 'react';
@@ -15,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import ShopOwnerReportExportCard from '@/src/components/ShopOwnerReportExportCard';
 import { COLORS } from '@/src/constants/colors';
 import {
   LAYOUT,
@@ -51,9 +51,21 @@ const PERIOD_PRESETS: {
   label: string;
   caption: string;
 }[] = [
-  { value: 7, label: '7 days', caption: 'This week' },
-  { value: 30, label: '30 days', caption: 'Default' },
-  { value: 90, label: '90 days', caption: 'Quarter view' },
+  {
+    value: 7,
+    label: '7 days',
+    caption: 'This week',
+  },
+  {
+    value: 30,
+    label: '30 days',
+    caption: 'Default',
+  },
+  {
+    value: 90,
+    label: '90 days',
+    caption: 'Quarter view',
+  },
 ];
 
 const STATUS_DEFINITIONS: StatusDefinition[] = [
@@ -101,26 +113,44 @@ const STATUS_DEFINITIONS: StatusDefinition[] = [
   },
 ];
 
-/* DATE AND NUMBER FORMATTERS */
+/* ============================================================
+   DATE AND NUMBER FORMATTERS
+   ============================================================ */
 
 function manilaDateString(date: Date): string {
-  return new Intl.DateTimeFormat('en-CA', {
+  const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Manila',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).format(date);
+  }).formatToParts(date);
+
+  const year = parts.find(
+    (part) => part.type === 'year',
+  )?.value;
+
+  const month = parts.find(
+    (part) => part.type === 'month',
+  )?.value;
+
+  const day = parts.find(
+    (part) => part.type === 'day',
+  )?.value;
+
+  if (!year || !month || !day) {
+    throw new Error(
+      'Unable to determine the reporting date.',
+    );
+  }
+
+  return `${year}-${month}-${day}`;
 }
 
 function dateRangeForPreset(
   preset: PeriodPreset,
-): ShopOwnerAnalyticsDateRange | undefined {
-  // Keep Laravel's default date range for 30 days.
-  if (preset === 30) {
-    return undefined;
-  }
-
+): ShopOwnerAnalyticsDateRange {
   const today = manilaDateString(new Date());
+
   const todayAtNoon = new Date(
     `${today}T12:00:00+08:00`,
   );
@@ -156,17 +186,25 @@ function formatCompactCurrency(value: number): string {
 }
 
 function formatPercent(value: number | null): string {
-  if (value === null) return '—';
+  if (value === null) {
+    return '—';
+  }
 
-  return `${value.toFixed(value % 1 === 0 ? 0 : 1)}%`;
+  return `${value.toFixed(
+    value % 1 === 0 ? 0 : 1,
+  )}%`;
 }
 
 function formatRating(value: number | null): string {
-  return value === null ? '—' : value.toFixed(1);
+  return value === null
+    ? '—'
+    : value.toFixed(1);
 }
 
 function formatShortDate(value: string): string {
-  const parsed = new Date(`${value}T12:00:00+08:00`);
+  const parsed = new Date(
+    `${value}T12:00:00+08:00`,
+  );
 
   if (Number.isNaN(parsed.getTime())) {
     return value;
@@ -179,8 +217,12 @@ function formatShortDate(value: string): string {
   }).format(parsed);
 }
 
-function formatGeneratedAt(value: string | null): string | null {
-  if (!value) return null;
+function formatGeneratedAt(
+  value: string | null,
+): string | null {
+  if (!value) {
+    return null;
+  }
 
   const parsed = new Date(value);
 
@@ -215,29 +257,38 @@ function percentageWidth(
   )}%`;
 }
 
-function ratioWidth(value: number | null): `${number}%` {
+function ratioWidth(
+  value: number | null,
+): `${number}%` {
   if (value === null || value <= 0) {
     return '0%';
   }
 
-  return `${Math.min(100, Math.max(4, value))}%`;
+  return `${Math.min(
+    100,
+    Math.max(4, value),
+  )}%`;
 }
 
 function statusShare(
   value: number,
   totalBookings: number,
 ): string {
-  if (totalBookings <= 0) return '0%';
+  if (totalBookings <= 0) {
+    return '0%';
+  }
 
   return `${Math.round(
     (value / totalBookings) * 100,
   )}%`;
 }
 
-/* MAIN ANALYTICS SCREEN */
+/* ============================================================
+   MAIN ANALYTICS SCREEN
+   ============================================================ */
 
 export default function ShopOwnerAnalyticsScreen() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
 
   const [periodPreset, setPeriodPreset] =
     useState<PeriodPreset>(30);
@@ -248,14 +299,23 @@ export default function ShopOwnerAnalyticsScreen() {
   const [generatedAt, setGeneratedAt] =
     useState<string | null>(null);
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [isLoading, setIsLoading] =
+    useState(true);
 
-  /* LOAD ANALYTICS */
+  const [isRefreshing, setIsRefreshing] =
+    useState(false);
+
+  const [errorMessage, setErrorMessage] =
+    useState('');
+
+  /* ========================================================
+     LOAD ANALYTICS
+     ======================================================== */
 
   const loadAnalytics = useCallback(
-    async (refreshing = false): Promise<void> => {
+    async (
+      refreshing = false,
+    ): Promise<void> => {
       if (!token) {
         setAnalytics(null);
         setGeneratedAt(null);
@@ -273,10 +333,11 @@ export default function ShopOwnerAnalyticsScreen() {
       setErrorMessage('');
 
       try {
-        const response = await getShopOwnerAnalytics(
-          token,
-          dateRangeForPreset(periodPreset),
-        );
+        const response =
+          await getShopOwnerAnalytics(
+            token,
+            dateRangeForPreset(periodPreset),
+          );
 
         setAnalytics(response.data);
         setGeneratedAt(response.generated_at);
@@ -300,10 +361,13 @@ export default function ShopOwnerAnalyticsScreen() {
     }, [loadAnalytics]),
   );
 
-  /* DERIVED ANALYTICS */
+  /* ========================================================
+     DERIVED ANALYTICS
+     ======================================================== */
 
   const recentTrend = useMemo(
-    () => analytics?.daily_trend.slice(-14) ?? [],
+    () =>
+      analytics?.daily_trend.slice(-14) ?? [],
     [analytics],
   );
 
@@ -311,7 +375,9 @@ export default function ShopOwnerAnalyticsScreen() {
     () =>
       Math.max(
         0,
-        ...recentTrend.map((item) => item.total_bookings),
+        ...recentTrend.map(
+          (item) => item.total_bookings,
+        ),
       ),
     [recentTrend],
   );
@@ -321,7 +387,8 @@ export default function ShopOwnerAnalyticsScreen() {
       Math.max(
         0,
         ...(analytics?.top_services.map(
-          (service) => service.total_bookings,
+          (service) =>
+            service.total_bookings,
         ) ?? []),
       ),
     [analytics],
@@ -330,12 +397,17 @@ export default function ShopOwnerAnalyticsScreen() {
   const periodLabel = analytics
     ? `${formatShortDate(
         analytics.period.date_from,
-      )} – ${formatShortDate(analytics.period.date_to)}`
+      )} – ${formatShortDate(
+        analytics.period.date_to,
+      )}`
     : 'Selected period';
 
-  const generatedLabel = formatGeneratedAt(generatedAt);
+  const generatedLabel =
+    formatGeneratedAt(generatedAt);
 
-  /* RENDER */
+  /* ========================================================
+     RENDER SCREEN
+     ======================================================== */
 
   return (
     <SafeAreaView
@@ -353,7 +425,9 @@ export default function ShopOwnerAnalyticsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
-            onRefresh={() => void loadAnalytics(true)}
+            onRefresh={() =>
+              void loadAnalytics(true)
+            }
             tintColor={COLORS.navy}
             colors={[COLORS.navy]}
           />
@@ -392,7 +466,9 @@ export default function ShopOwnerAnalyticsScreen() {
             accessibilityRole="button"
             accessibilityLabel="Refresh shop analytics"
             disabled={isRefreshing || isLoading}
-            onPress={() => void loadAnalytics(true)}
+            onPress={() =>
+              void loadAnalytics(true)
+            }
             style={[
               styles.topIconButton,
               (isRefreshing || isLoading) &&
@@ -422,17 +498,21 @@ export default function ShopOwnerAnalyticsScreen() {
           </Text>
 
           <Text style={styles.title}>
-            Understand your bookings, revenue, and service performance
+            Understand your bookings, revenue,
+            and service performance
           </Text>
 
           <Text style={styles.subtitle}>
-            Review the reporting period, customer activity,
-            appointment outcomes, and completed revenue
+            Review the reporting period,
+            customer activity, appointment
+            outcomes, and completed revenue
             already calculated by StyleHub.
           </Text>
         </View>
 
-        {/* REPORTING PERIOD */}
+        {/* ====================================================
+           REPORTING PERIOD AND GENERATE REPORT BUTTON
+           ==================================================== */}
 
         <View style={styles.periodCard}>
           <View style={styles.periodHeader}>
@@ -449,10 +529,27 @@ export default function ShopOwnerAnalyticsScreen() {
                 Reporting period
               </Text>
 
-              <Text style={styles.periodValue}>
+              <Text
+                numberOfLines={1}
+                style={styles.periodValue}
+              >
                 {periodLabel}
               </Text>
             </View>
+
+            {analytics ? (
+              <ShopOwnerReportExportCard
+                analytics={analytics}
+                generatedAt={generatedAt}
+                ownerName={
+                  user?.full_name || user?.email
+                }
+                selectedDays={periodPreset}
+                disabled={
+                  isLoading || isRefreshing
+                }
+              />
+            ) : null}
           </View>
 
           <View style={styles.periodButtons}>
@@ -465,10 +562,16 @@ export default function ShopOwnerAnalyticsScreen() {
                   key={preset.value}
                   activeOpacity={0.8}
                   accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  disabled={isLoading || isRefreshing}
+                  accessibilityState={{
+                    selected,
+                  }}
+                  disabled={
+                    isLoading || isRefreshing
+                  }
                   onPress={() =>
-                    setPeriodPreset(preset.value)
+                    setPeriodPreset(
+                      preset.value,
+                    )
                   }
                   style={[
                     styles.periodButton,
@@ -503,7 +606,7 @@ export default function ShopOwnerAnalyticsScreen() {
           </View>
         </View>
 
-        {/* ERROR */}
+        {/* ERROR MESSAGE */}
 
         {errorMessage ? (
           <MessageBox
@@ -528,8 +631,9 @@ export default function ShopOwnerAnalyticsScreen() {
             </Text>
 
             <Text style={styles.loadingText}>
-              Getting your bookings, completed revenue,
-              ratings, and service performance.
+              Getting your bookings, completed
+              revenue, ratings, and service
+              performance.
             </Text>
           </View>
         ) : null}
@@ -554,7 +658,8 @@ export default function ShopOwnerAnalyticsScreen() {
                     style={styles.heroRevenue}
                   >
                     {formatCurrency(
-                      analytics.summary.completed_revenue,
+                      analytics.summary
+                        .completed_revenue,
                     )}
                   </Text>
                 </View>
@@ -569,14 +674,16 @@ export default function ShopOwnerAnalyticsScreen() {
               </View>
 
               <Text style={styles.heroRevenueNote}>
-                Earned revenue from completed appointments
-                in this reporting period.
+                Earned revenue from completed
+                appointments in this reporting
+                period.
               </Text>
 
               <View style={styles.heroStats}>
                 <HeroStat
                   value={String(
-                    analytics.summary.total_bookings,
+                    analytics.summary
+                      .total_bookings,
                   )}
                   label="Bookings"
                 />
@@ -585,7 +692,8 @@ export default function ShopOwnerAnalyticsScreen() {
 
                 <HeroStat
                   value={String(
-                    analytics.summary.unique_customers,
+                    analytics.summary
+                      .unique_customers,
                   )}
                   label="Customers"
                 />
@@ -594,10 +702,12 @@ export default function ShopOwnerAnalyticsScreen() {
 
                 <HeroStat
                   value={formatRating(
-                    analytics.summary.average_rating,
+                    analytics.summary
+                      .average_rating,
                   )}
                   label={
-                    analytics.summary.review_count === 1
+                    analytics.summary
+                      .review_count === 1
                       ? '1 review'
                       : `${analytics.summary.review_count} reviews`
                   }
@@ -632,7 +742,8 @@ export default function ShopOwnerAnalyticsScreen() {
                 icon="calendar-outline"
                 label="Total bookings"
                 value={String(
-                  analytics.summary.total_bookings,
+                  analytics.summary
+                    .total_bookings,
                 )}
                 helper="All appointment statuses"
                 background={COLORS.blueSoft}
@@ -643,7 +754,8 @@ export default function ShopOwnerAnalyticsScreen() {
                 icon="people-outline"
                 label="Unique customers"
                 value={String(
-                  analytics.summary.unique_customers,
+                  analytics.summary
+                    .unique_customers,
                 )}
                 helper="Distinct customers booked"
                 background={COLORS.violetSoft}
@@ -654,7 +766,8 @@ export default function ShopOwnerAnalyticsScreen() {
                 icon="cash-outline"
                 label="Completed revenue"
                 value={formatCompactCurrency(
-                  analytics.summary.completed_revenue,
+                  analytics.summary
+                    .completed_revenue,
                 )}
                 helper="Completed appointments only"
                 background={COLORS.greenSoft}
@@ -665,10 +778,12 @@ export default function ShopOwnerAnalyticsScreen() {
                 icon="star-outline"
                 label="Average rating"
                 value={formatRating(
-                  analytics.summary.average_rating,
+                  analytics.summary
+                    .average_rating,
                 )}
                 helper={
-                  analytics.summary.review_count === 1
+                  analytics.summary
+                    .review_count === 1
                     ? 'Based on 1 review'
                     : `Based on ${analytics.summary.review_count} reviews`
                 }
@@ -689,7 +804,9 @@ export default function ShopOwnerAnalyticsScreen() {
                 (definition, index) => (
                   <View key={definition.key}>
                     {index > 0 ? (
-                      <View style={styles.rowDivider} />
+                      <View
+                        style={styles.rowDivider}
+                      />
                     ) : null}
 
                     <StatusRow
@@ -700,7 +817,8 @@ export default function ShopOwnerAnalyticsScreen() {
                         ]
                       }
                       totalBookings={
-                        analytics.summary.total_bookings
+                        analytics.summary
+                          .total_bookings
                       }
                     />
                   </View>
@@ -720,7 +838,8 @@ export default function ShopOwnerAnalyticsScreen() {
                 icon="checkmark-done-outline"
                 label="Completion"
                 value={
-                  analytics.performance.completion_rate
+                  analytics.performance
+                    .completion_rate
                 }
                 helper="Completed vs completed + no-show outcomes"
                 color={COLORS.green}
@@ -730,7 +849,10 @@ export default function ShopOwnerAnalyticsScreen() {
               <PerformanceCard
                 icon="person-remove-outline"
                 label="No-show"
-                value={analytics.performance.no_show_rate}
+                value={
+                  analytics.performance
+                    .no_show_rate
+                }
                 helper="No-shows vs completed + no-show outcomes"
                 color={COLORS.orange}
                 softColor={COLORS.orangeSoft}
@@ -740,7 +862,8 @@ export default function ShopOwnerAnalyticsScreen() {
                 icon="close-circle-outline"
                 label="Cancellation"
                 value={
-                  analytics.performance.cancellation_rate
+                  analytics.performance
+                    .cancellation_rate
                 }
                 helper="Cancelled bookings in the reporting period"
                 color={COLORS.danger}
@@ -750,7 +873,10 @@ export default function ShopOwnerAnalyticsScreen() {
               <PerformanceCard
                 icon="remove-circle-outline"
                 label="Decline"
-                value={analytics.performance.decline_rate}
+                value={
+                  analytics.performance
+                    .decline_rate
+                }
                 helper="Declined bookings in the reporting period"
                 color={COLORS.textMuted}
                 softColor={COLORS.surfaceSoft}
@@ -774,12 +900,16 @@ export default function ShopOwnerAnalyticsScreen() {
                 </Text>
 
                 <Text style={styles.attendanceValue}>
-                  {analytics.performance.attendance_outcomes}
+                  {
+                    analytics.performance
+                      .attendance_outcomes
+                  }
                 </Text>
 
                 <Text style={styles.attendanceText}>
-                  Completed and no-show outcomes used by the
-                  completion and no-show rate calculations.
+                  Completed and no-show outcomes
+                  used by the completion and
+                  no-show rate calculations.
                 </Text>
               </View>
             </View>
@@ -800,18 +930,21 @@ export default function ShopOwnerAnalyticsScreen() {
                   text="Booking activity for this reporting period will appear here once data is available."
                 />
               ) : (
-                recentTrend.map((item, index) => (
-                  <TrendRow
-                    key={item.date}
-                    item={item}
-                    maximumBookings={
-                      maximumRecentBookings
-                    }
-                    isLast={
-                      index === recentTrend.length - 1
-                    }
-                  />
-                ))
+                recentTrend.map(
+                  (item, index) => (
+                    <TrendRow
+                      key={item.date}
+                      item={item}
+                      maximumBookings={
+                        maximumRecentBookings
+                      }
+                      isLast={
+                        index ===
+                        recentTrend.length - 1
+                      }
+                    />
+                  ),
+                )
               )}
             </View>
 
@@ -824,7 +957,8 @@ export default function ShopOwnerAnalyticsScreen() {
             />
 
             <View style={styles.servicesCard}>
-              {analytics.top_services.length === 0 ? (
+              {analytics.top_services.length ===
+              0 ? (
                 <EmptySection
                   icon="cut-outline"
                   title="No service performance yet"
@@ -842,7 +976,9 @@ export default function ShopOwnerAnalyticsScreen() {
                       }
                       isLast={
                         index ===
-                        analytics.top_services.length - 1
+                        analytics.top_services
+                          .length -
+                          1
                       }
                     />
                   ),
@@ -853,7 +989,9 @@ export default function ShopOwnerAnalyticsScreen() {
             {/* REVENUE EXPLANATION */}
 
             <View style={styles.revenueNote}>
-              <View style={styles.revenueNoteIcon}>
+              <View
+                style={styles.revenueNoteIcon}
+              >
                 <Ionicons
                   name="information-circle-outline"
                   size={19}
@@ -861,15 +999,22 @@ export default function ShopOwnerAnalyticsScreen() {
                 />
               </View>
 
-              <View style={styles.revenueNoteCopy}>
-                <Text style={styles.revenueNoteTitle}>
+              <View
+                style={styles.revenueNoteCopy}
+              >
+                <Text
+                  style={styles.revenueNoteTitle}
+                >
                   How revenue is counted
                 </Text>
 
-                <Text style={styles.revenueNoteText}>
-                  Revenue includes completed appointments
-                  only. Pending, confirmed, cancelled,
-                  declined, and no-show bookings are not
+                <Text
+                  style={styles.revenueNoteText}
+                >
+                  Revenue includes completed
+                  appointments only. Pending,
+                  confirmed, cancelled, declined,
+                  and no-show bookings are not
                   counted as earned revenue.
                 </Text>
               </View>
@@ -881,7 +1026,9 @@ export default function ShopOwnerAnalyticsScreen() {
   );
 }
 
-/* SECTION HEADING */
+/* ============================================================
+   SECTION HEADING COMPONENT
+   ============================================================ */
 
 function SectionHeading({
   title,
@@ -913,7 +1060,9 @@ function SectionHeading({
   );
 }
 
-/* HERO STAT */
+/* ============================================================
+   HERO STAT COMPONENT
+   ============================================================ */
 
 function HeroStat({
   value,
@@ -950,7 +1099,9 @@ function HeroStat({
   );
 }
 
-/* KPI CARD */
+/* ============================================================
+   KPI CARD COMPONENT
+   ============================================================ */
 
 function KpiCard({
   icon,
@@ -972,7 +1123,9 @@ function KpiCard({
       <View
         style={[
           styles.kpiIcon,
-          { backgroundColor: background },
+          {
+            backgroundColor: background,
+          },
         ]}
       >
         <Ionicons
@@ -1002,7 +1155,9 @@ function KpiCard({
   );
 }
 
-/* BOOKING STATUS ROW */
+/* ============================================================
+   BOOKING STATUS ROW COMPONENT
+   ============================================================ */
 
 function StatusRow({
   definition,
@@ -1024,7 +1179,8 @@ function StatusRow({
         style={[
           styles.statusIcon,
           {
-            backgroundColor: definition.background,
+            backgroundColor:
+              definition.background,
           },
         ]}
       >
@@ -1042,7 +1198,10 @@ function StatusRow({
           </Text>
 
           <Text style={styles.statusShare}>
-            {statusShare(value, totalBookings)}
+            {statusShare(
+              value,
+              totalBookings,
+            )}
           </Text>
         </View>
 
@@ -1052,7 +1211,8 @@ function StatusRow({
               styles.statusFill,
               {
                 width: ratioWidth(share),
-                backgroundColor: definition.color,
+                backgroundColor:
+                  definition.color,
               },
             ]}
           />
@@ -1066,7 +1226,9 @@ function StatusRow({
   );
 }
 
-/* PERFORMANCE CARD */
+/* ============================================================
+   PERFORMANCE CARD COMPONENT
+   ============================================================ */
 
 function PerformanceCard({
   icon,
@@ -1104,7 +1266,9 @@ function PerformanceCard({
         <Text
           style={[
             styles.performanceValue,
-            { color },
+            {
+              color,
+            },
           ]}
         >
           {formatPercent(value)}
@@ -1134,7 +1298,9 @@ function PerformanceCard({
   );
 }
 
-/* DAILY TREND ROW */
+/* ============================================================
+   DAILY TREND ROW COMPONENT
+   ============================================================ */
 
 function TrendRow({
   item,
@@ -1154,7 +1320,8 @@ function TrendRow({
           </Text>
 
           <Text style={styles.trendOutcome}>
-            {item.completed} completed · {item.no_show} no-show ·{' '}
+            {item.completed} completed ·{' '}
+            {item.no_show} no-show ·{' '}
             {item.cancelled} cancelled
           </Text>
         </View>
@@ -1193,7 +1360,9 @@ function TrendRow({
   );
 }
 
-/* TOP SERVICE ROW */
+/* ============================================================
+   TOP SERVICE ROW COMPONENT
+   ============================================================ */
 
 function TopServiceRow({
   service,
@@ -1212,7 +1381,8 @@ function TopServiceRow({
         <View
           style={[
             styles.serviceRank,
-            rank === 1 && styles.serviceRankFirst,
+            rank === 1 &&
+              styles.serviceRankFirst,
           ]}
         >
           {rank === 1 ? (
@@ -1222,7 +1392,9 @@ function TopServiceRow({
               color={COLORS.warning}
             />
           ) : (
-            <Text style={styles.serviceRankText}>
+            <Text
+              style={styles.serviceRankText}
+            >
               {rank}
             </Text>
           )}
@@ -1237,7 +1409,9 @@ function TopServiceRow({
               {service.service_name}
             </Text>
 
-            <Text style={styles.serviceRevenue}>
+            <Text
+              style={styles.serviceRevenue}
+            >
               {formatCompactCurrency(
                 service.completed_revenue,
               )}
@@ -1246,8 +1420,11 @@ function TopServiceRow({
 
           <Text style={styles.serviceDetail}>
             {service.total_bookings} booking
-            {service.total_bookings === 1 ? '' : 's'}{' '}
-            · {service.completed_bookings} completed ·{' '}
+            {service.total_bookings === 1
+              ? ''
+              : 's'}{' '}
+            · {service.completed_bookings}{' '}
+            completed ·{' '}
             {service.no_show_count} no-show
           </Text>
 
@@ -1274,7 +1451,9 @@ function TopServiceRow({
   );
 }
 
-/* EMPTY SECTION */
+/* ============================================================
+   EMPTY SECTION COMPONENT
+   ============================================================ */
 
 function EmptySection({
   icon,
@@ -1306,7 +1485,9 @@ function EmptySection({
   );
 }
 
-/* ERROR MESSAGE */
+/* ============================================================
+   ERROR MESSAGE COMPONENT
+   ============================================================ */
 
 function MessageBox({
   title,
@@ -1338,7 +1519,9 @@ function MessageBox({
   );
 }
 
-/* STYLES */
+/* ============================================================
+   STYLES
+   ============================================================ */
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -1346,7 +1529,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
 
-  // Updated to 40px to match other Shop Owner screens.
   container: {
     width: '100%',
     maxWidth: LAYOUT.contentMaxWidth,
@@ -1422,6 +1604,8 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
 
+  /* REPORTING PERIOD */
+
   periodCard: {
     marginTop: SPACING.xl,
     padding: 16,
@@ -1449,6 +1633,7 @@ const styles = StyleSheet.create({
 
   periodHeaderCopy: {
     flex: 1,
+    minWidth: 0,
   },
 
   periodTitle: {
@@ -1507,6 +1692,8 @@ const styles = StyleSheet.create({
     color: '#D4DAE1',
   },
 
+  /* ERROR */
+
   errorBox: {
     marginTop: 12,
     flexDirection: 'row',
@@ -1543,6 +1730,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
+  /* LOADING */
+
   loadingCard: {
     marginTop: SPACING.xl,
     alignItems: 'center',
@@ -1578,6 +1767,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     textAlign: 'center',
   },
+
+  /* HERO REVENUE */
 
   heroCard: {
     marginTop: 12,
@@ -1676,6 +1867,8 @@ const styles = StyleSheet.create({
     fontSize: 9,
   },
 
+  /* SECTION HEADINGS */
+
   sectionHeading: {
     marginTop: SPACING.xxl,
     marginBottom: 12,
@@ -1709,6 +1902,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'right',
   },
+
+  /* KPI CARDS */
 
   kpiGrid: {
     flexDirection: 'row',
@@ -1757,6 +1952,8 @@ const styles = StyleSheet.create({
     fontSize: 9,
     lineHeight: 14,
   },
+
+  /* BOOKING STATUS */
 
   statusCard: {
     overflow: 'hidden',
@@ -1834,6 +2031,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.border,
   },
 
+  /* PERFORMANCE */
+
   performanceGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1897,6 +2096,8 @@ const styles = StyleSheet.create({
     lineHeight: 14,
   },
 
+  /* ATTENDANCE OUTCOMES */
+
   attendanceCard: {
     marginTop: 10,
     flexDirection: 'row',
@@ -1941,6 +2142,8 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
+
+  /* DAILY TREND */
 
   trendCard: {
     paddingHorizontal: 14,
@@ -2012,6 +2215,8 @@ const styles = StyleSheet.create({
     marginTop: 12,
     backgroundColor: COLORS.border,
   },
+
+  /* TOP SERVICES */
 
   servicesCard: {
     paddingHorizontal: 14,
@@ -2100,6 +2305,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.border,
   },
 
+  /* EMPTY SECTION */
+
   emptySection: {
     alignItems: 'center',
     paddingHorizontal: 20,
@@ -2130,6 +2337,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     textAlign: 'center',
   },
+
+  /* REVENUE EXPLANATION */
 
   revenueNote: {
     marginTop: SPACING.xxl,

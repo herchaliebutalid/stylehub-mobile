@@ -793,6 +793,9 @@ export default function CustomerAppointmentDetailScreen() {
           <Text style={styles.heroService}>
             {appointment.service_snapshot.name}
           </Text>
+          <Text style={{color: '#D4DAE1', marginTop: 6, fontWeight: '600'}}>
+            Staff: {appointment.staff_name_snapshot ?? 'Not assigned'}
+          </Text>
 
           <Text style={styles.heroShop}>
             {appointment.shop?.name ??

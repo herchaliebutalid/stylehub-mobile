@@ -329,13 +329,11 @@ export default function CustomerProfileScreen() {
       return;
     }
 
-    const result =
-      await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
+    const result = await ImagePicker.launchImageLibraryAsync({
+  mediaTypes: ['images'],
+  allowsEditing: false,
+  quality: 0.8,
+});
 
     if (
       result.canceled ||

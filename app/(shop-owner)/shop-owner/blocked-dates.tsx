@@ -1,4 +1,3 @@
-
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import {
@@ -42,6 +41,10 @@ import {
 import type {
   ShopOwnerBlockedDate,
 } from '@/src/types/shop-owner-blocked-date';
+import {
+  dateInputToIso,
+  isoDateToInput,
+} from '@/src/utils/date-time-input';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -51,10 +54,6 @@ const QUICK_DATE_OPTIONS = [
   { label: '+7 days', days: 7 },
   { label: '+30 days', days: 30 },
 ] as const;
-
-/* ==========================================================
-   DATE HELPERS
-   ========================================================== */
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -74,8 +73,10 @@ function todayString(): string {
 
 function dateFromToday(days: number): string {
   const date = new Date();
+
   date.setHours(12, 0, 0, 0);
   date.setDate(date.getDate() + days);
+
   return localDateString(date);
 }
 
@@ -85,6 +86,7 @@ function isValidCalendarDate(value: string): boolean {
   }
 
   const [yearText, monthText, dayText] = value.split('-');
+
   const year = Number(yearText);
   const month = Number(monthText);
   const day = Number(dayText);
@@ -141,6 +143,7 @@ function formatDisplayDate(value: string): string {
 
 function formatDayNumber(value: string): string {
   const date = calendarDate(value);
+
   return date ? String(date.getDate()) : '--';
 }
 
@@ -187,10 +190,6 @@ function isThisMonth(value: string): boolean {
   return value.slice(0, 7) === today.slice(0, 7);
 }
 
-/* ==========================================================
-   SHOP OWNER BLOCKED DATES
-   ========================================================== */
-
 export default function ShopOwnerBlockedDatesScreen() {
   const { token } = useAuth();
 
@@ -198,47 +197,46 @@ export default function ShopOwnerBlockedDatesScreen() {
     ShopOwnerBlockedDate[]
   >([]);
 
-  const [selectedId, setSelectedId] =
-    useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<
+    number | null
+  >(null);
 
   const [blockedDate, setBlockedDate] = useState(
-    dateFromToday(1),
+    isoDateToInput(dateFromToday(1)),
   );
 
   const [reason, setReason] = useState('');
+
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  const [deletingId, setDeletingId] =
-    useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<
+    number | null
+  >(null);
 
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
-  /* ========================================================
-     SHARED MODAL STATES
-     ======================================================== */
+  const [deleteTarget, setDeleteTarget] = useState<
+    ShopOwnerBlockedDate | null
+  >(null);
 
-  const [deleteTarget, setDeleteTarget] =
-    useState<ShopOwnerBlockedDate | null>(null);
-
-  const [deleteSuccessVisible, setDeleteSuccessVisible] =
-    useState(false);
+  const [
+    deleteSuccessVisible,
+    setDeleteSuccessVisible,
+  ] = useState(false);
 
   const [deleteModalError, setDeleteModalError] =
     useState('');
 
   const deleteInFlightRef = useRef(false);
 
-  /* ========================================================
-     BLOCKED DATE COLLECTIONS
-     ======================================================== */
-
   const editingRecord = useMemo(
     () =>
-      blockedDates.find((item) => item.id === selectedId) ??
-      null,
+      blockedDates.find(
+        (item) => item.id === selectedId,
+      ) ?? null,
     [blockedDates, selectedId],
   );
 
@@ -274,24 +272,21 @@ export default function ShopOwnerBlockedDatesScreen() {
     [upcomingBlockedDates],
   );
 
-  const selectedDateValid = isValidCalendarDate(
-    blockedDate.trim(),
-  );
+  const blockedDateIso = dateInputToIso(blockedDate);
+
+  const selectedDateValid = blockedDateIso !== null;
 
   const selectedDatePast =
-    selectedDateValid && isPastDate(blockedDate.trim());
+    blockedDateIso !== null &&
+    isPastDate(blockedDateIso);
 
   const selectedDateLabel = selectedDateValid
-    ? formatDisplayDate(blockedDate.trim())
-    : 'Enter a valid YYYY-MM-DD date';
+    ? blockedDate.trim()
+    : 'Enter a valid MM/DD/YYYY date';
 
   const selectedWeekday = selectedDateValid
-    ? formatWeekday(blockedDate.trim())
+    ? formatWeekday(blockedDateIso!)
     : 'Date not ready';
-
-  /* ========================================================
-     LOAD BLOCKED DATES FROM LARAVEL
-     ======================================================== */
 
   const loadBlockedDates = useCallback(
     async (refreshing = false): Promise<void> => {
@@ -312,9 +307,8 @@ export default function ShopOwnerBlockedDatesScreen() {
       setErrorMessage('');
 
       try {
-        const response = await getShopOwnerBlockedDates(
-          token,
-        );
+        const response =
+          await getShopOwnerBlockedDates(token);
 
         setBlockedDates(response.data.blocked_dates);
       } catch (error) {
@@ -337,10 +331,6 @@ export default function ShopOwnerBlockedDatesScreen() {
     }, [loadBlockedDates]),
   );
 
-  /* ========================================================
-     FORM HELPERS
-     ======================================================== */
-
   function clearMessages(): void {
     setErrorMessage('');
     setSuccessMessage('');
@@ -348,7 +338,9 @@ export default function ShopOwnerBlockedDatesScreen() {
 
   function resetForm(): void {
     setSelectedId(null);
-    setBlockedDate(dateFromToday(1));
+    setBlockedDate(
+      isoDateToInput(dateFromToday(1)),
+    );
     setReason('');
   }
 
@@ -357,11 +349,16 @@ export default function ShopOwnerBlockedDatesScreen() {
       return;
     }
 
-    setBlockedDate(dateFromToday(days));
+    setBlockedDate(
+      isoDateToInput(dateFromToday(days)),
+    );
+
     clearMessages();
   }
 
-  function beginEdit(item: ShopOwnerBlockedDate): void {
+  function beginEdit(
+    item: ShopOwnerBlockedDate,
+  ): void {
     if (
       isSaving ||
       deletingId !== null ||
@@ -373,7 +370,9 @@ export default function ShopOwnerBlockedDatesScreen() {
     clearMessages();
 
     setSelectedId(item.id);
-    setBlockedDate(item.blocked_date);
+    setBlockedDate(
+      isoDateToInput(item.blocked_date),
+    );
     setReason(item.reason ?? '');
   }
 
@@ -387,10 +386,10 @@ export default function ShopOwnerBlockedDatesScreen() {
   }
 
   function validateForm(): string | null {
-    const cleanDate = blockedDate.trim();
+    const cleanDate = dateInputToIso(blockedDate);
 
-    if (!isValidCalendarDate(cleanDate)) {
-      return 'Enter a valid date using YYYY-MM-DD.';
+    if (!cleanDate) {
+      return 'Enter a valid date using MM/DD/YYYY.';
     }
 
     if (cleanDate < todayString()) {
@@ -403,10 +402,6 @@ export default function ShopOwnerBlockedDatesScreen() {
 
     return null;
   }
-
-  /* ========================================================
-     CREATE OR UPDATE BLOCKED DATE
-     ======================================================== */
 
   async function handleSave(): Promise<void> {
     if (!token || isSaving || deletingId !== null) {
@@ -426,13 +421,16 @@ export default function ShopOwnerBlockedDatesScreen() {
 
     try {
       const payload = {
-        blockedDate: blockedDate.trim(),
+        blockedDate: dateInputToIso(blockedDate)!,
         reason,
       };
 
       const response =
         selectedId === null
-          ? await createShopOwnerBlockedDate(token, payload)
+          ? await createShopOwnerBlockedDate(
+              token,
+              payload,
+            )
           : await updateShopOwnerBlockedDate(
               token,
               selectedId,
@@ -459,11 +457,9 @@ export default function ShopOwnerBlockedDatesScreen() {
     }
   }
 
-  /* ========================================================
-     OPEN DELETE CONFIRMATION
-     ======================================================== */
-
-  function confirmDelete(item: ShopOwnerBlockedDate): void {
+  function confirmDelete(
+    item: ShopOwnerBlockedDate,
+  ): void {
     if (
       isSaving ||
       deletingId !== null ||
@@ -473,15 +469,10 @@ export default function ShopOwnerBlockedDatesScreen() {
     }
 
     clearMessages();
-
     setDeleteModalError('');
     setDeleteSuccessVisible(false);
     setDeleteTarget(item);
   }
-
-  /* ========================================================
-     CLOSE SHARED MODAL
-     ======================================================== */
 
   function closeDeleteModal(): void {
     if (
@@ -495,10 +486,6 @@ export default function ShopOwnerBlockedDatesScreen() {
     setDeleteSuccessVisible(false);
     setDeleteModalError('');
   }
-
-  /* ========================================================
-     REMOVE BLOCKED DATE USING LARAVEL
-     ======================================================== */
 
   async function handleDelete(): Promise<void> {
     const item = deleteTarget;
@@ -520,10 +507,11 @@ export default function ShopOwnerBlockedDatesScreen() {
     clearMessages();
 
     try {
-      const response = await deleteShopOwnerBlockedDate(
-        token,
-        item.id,
-      );
+      const response =
+        await deleteShopOwnerBlockedDate(
+          token,
+          item.id,
+        );
 
       if (selectedId === item.id) {
         resetForm();
@@ -536,13 +524,9 @@ export default function ShopOwnerBlockedDatesScreen() {
 
       await loadBlockedDates();
 
-      /* Switch to green success modal. */
-
       setDeleteTarget(null);
       setDeleteSuccessVisible(true);
     } catch (error) {
-      /* Keep red confirmation open on Laravel failure. */
-
       setDeleteModalError(
         error instanceof ApiError
           ? error.message
@@ -554,10 +538,6 @@ export default function ShopOwnerBlockedDatesScreen() {
     }
   }
 
-  /* ========================================================
-     MAIN SCREEN
-     ======================================================== */
-
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar
@@ -568,7 +548,9 @@ export default function ShopOwnerBlockedDatesScreen() {
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={
-          Platform.OS === 'ios' ? 'padding' : undefined
+          Platform.OS === 'ios'
+            ? 'padding'
+            : undefined
         }
       >
         <ScrollView
@@ -577,15 +559,15 @@ export default function ShopOwnerBlockedDatesScreen() {
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}
-              onRefresh={() => void loadBlockedDates(true)}
+              onRefresh={() =>
+                void loadBlockedDates(true)
+              }
               tintColor={COLORS.navy}
               colors={[COLORS.navy]}
             />
           }
           contentContainerStyle={styles.container}
         >
-          {/* TOP NAVIGATION */}
-
           <View style={styles.topBar}>
             <TouchableOpacity
               activeOpacity={0.7}
@@ -619,7 +601,9 @@ export default function ShopOwnerBlockedDatesScreen() {
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel="Refresh blocked dates"
-              onPress={() => void loadBlockedDates(true)}
+              onPress={() =>
+                void loadBlockedDates(true)
+              }
               style={styles.topIconButton}
             >
               <Ionicons
@@ -630,26 +614,22 @@ export default function ShopOwnerBlockedDatesScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* HEADER */}
-
           <View style={styles.header}>
             <Text style={styles.eyebrow}>
               SPECIAL CLOSURES
             </Text>
 
             <Text style={styles.title}>
-              Close your shop for holidays, leave, or
-              special dates
+              Close your shop for holidays, leave,
+              or special dates
             </Text>
 
             <Text style={styles.subtitle}>
               A blocked date removes new customer
-              availability for the full day while keeping
-              your weekly schedule unchanged.
+              availability for the full day while
+              keeping your weekly schedule unchanged.
             </Text>
           </View>
-
-          {/* STATUS MESSAGES */}
 
           {errorMessage ? (
             <MessageBox
@@ -667,8 +647,6 @@ export default function ShopOwnerBlockedDatesScreen() {
             />
           ) : null}
 
-          {/* LOADING */}
-
           {isLoading ? (
             <View style={styles.loadingCard}>
               <View style={styles.loadingIcon}>
@@ -683,14 +661,12 @@ export default function ShopOwnerBlockedDatesScreen() {
               </Text>
 
               <Text style={styles.loadingText}>
-                Getting your upcoming full-day shop
-                closures.
+                Getting your upcoming full-day
+                shop closures.
               </Text>
             </View>
           ) : (
             <>
-              {/* OVERVIEW */}
-
               <View style={styles.overviewCard}>
                 <View style={styles.overviewHeader}>
                   <View>
@@ -734,8 +710,6 @@ export default function ShopOwnerBlockedDatesScreen() {
                 </View>
               </View>
 
-              {/* BOOKING INFORMATION */}
-
               <View style={styles.infoCard}>
                 <View style={styles.infoIcon}>
                   <Ionicons
@@ -747,19 +721,19 @@ export default function ShopOwnerBlockedDatesScreen() {
 
                 <View style={styles.infoContent}>
                   <Text style={styles.infoTitle}>
-                    Existing appointments stay recorded
+                    Existing appointments stay
+                    recorded
                   </Text>
 
                   <Text style={styles.infoText}>
                     Blocking a date prevents new
-                    availability on that day. It does
-                    not automatically delete appointments
-                    that were already created.
+                    availability on that day. It
+                    does not automatically delete
+                    appointments that were already
+                    created.
                   </Text>
                 </View>
               </View>
-
-              {/* FORM SECTION */}
 
               <SectionHeading
                 title={
@@ -773,39 +747,55 @@ export default function ShopOwnerBlockedDatesScreen() {
                     : 'Choose one calendar date when customers should not be able to book your shop.'
                 }
                 actionLabel={
-                  editingRecord ? 'Cancel edit' : undefined
+                  editingRecord
+                    ? 'Cancel edit'
+                    : undefined
                 }
                 onAction={
-                  editingRecord ? cancelEdit : undefined
+                  editingRecord
+                    ? cancelEdit
+                    : undefined
                 }
               />
 
               <View style={styles.formCard}>
-                {/* DATE PREVIEW */}
-
                 <View style={styles.datePreview}>
-                  <View style={styles.datePreviewCalendar}>
-                    <Text style={styles.datePreviewMonth}>
+                  <View
+                    style={styles.datePreviewCalendar}
+                  >
+                    <Text
+                      style={styles.datePreviewMonth}
+                    >
                       {selectedDateValid
-                        ? formatMonth(blockedDate.trim())
+                        ? formatMonth(blockedDateIso!)
                         : 'DATE'}
                     </Text>
 
-                    <Text style={styles.datePreviewDay}>
+                    <Text
+                      style={styles.datePreviewDay}
+                    >
                       {selectedDateValid
-                        ? formatDayNumber(blockedDate.trim())
+                        ? formatDayNumber(
+                            blockedDateIso!,
+                          )
                         : '--'}
                     </Text>
                   </View>
 
-                  <View style={styles.datePreviewContent}>
-                    <Text style={styles.datePreviewTitle}>
+                  <View
+                    style={styles.datePreviewContent}
+                  >
+                    <Text
+                      style={styles.datePreviewTitle}
+                    >
                       {selectedDatePast
                         ? 'Past date'
                         : selectedWeekday}
                     </Text>
 
-                    <Text style={styles.datePreviewText}>
+                    <Text
+                      style={styles.datePreviewText}
+                    >
                       {selectedDateLabel}
                     </Text>
                   </View>
@@ -828,14 +818,14 @@ export default function ShopOwnerBlockedDatesScreen() {
                     >
                       {selectedDatePast
                         ? 'Past'
-                        : isToday(blockedDate.trim())
+                        : isToday(
+                              blockedDateIso ?? '',
+                            )
                           ? 'Today'
                           : 'Full day'}
                     </Text>
                   </View>
                 </View>
-
-                {/* DATE INPUT */}
 
                 <View style={styles.fieldHeader}>
                   <Text style={styles.fieldLabel}>
@@ -843,7 +833,7 @@ export default function ShopOwnerBlockedDatesScreen() {
                   </Text>
 
                   <Text style={styles.fieldHint}>
-                    YYYY-MM-DD
+                    MM/DD/YYYY
                   </Text>
                 </View>
 
@@ -861,73 +851,75 @@ export default function ShopOwnerBlockedDatesScreen() {
                       clearMessages();
                     }}
                     editable={
-                      !isSaving && deletingId === null
+                      !isSaving &&
+                      deletingId === null
                     }
                     autoCapitalize="none"
                     autoCorrect={false}
                     keyboardType="numbers-and-punctuation"
                     maxLength={10}
-                    placeholder="2026-12-25"
-                    placeholderTextColor={COLORS.textLight}
+                    placeholder="12/25/2026"
+                    placeholderTextColor={
+                      COLORS.textLight
+                    }
                     selectionColor={COLORS.navy}
                     style={styles.dateInput}
                   />
                 </View>
-
-                {/* QUICK DATES */}
 
                 <Text style={styles.quickLabel}>
                   Quick dates
                 </Text>
 
                 <View style={styles.quickDates}>
-                  {QUICK_DATE_OPTIONS.map((option) => {
-                    const optionDate = dateFromToday(
-                      option.days,
-                    );
+                  {QUICK_DATE_OPTIONS.map(
+                    (option) => {
+                      const optionDate =
+                        dateFromToday(option.days);
 
-                    const selected =
-                      blockedDate.trim() === optionDate;
+                      const selected =
+                        blockedDateIso === optionDate;
 
-                    return (
-                      <TouchableOpacity
-                        key={option.label}
-                        activeOpacity={0.78}
-                        disabled={
-                          isSaving ||
-                          deletingId !== null
-                        }
-                        accessibilityRole="button"
-                        accessibilityState={{
-                          selected,
-                          disabled:
+                      return (
+                        <TouchableOpacity
+                          key={option.label}
+                          activeOpacity={0.78}
+                          disabled={
                             isSaving ||
-                            deletingId !== null,
-                        }}
-                        onPress={() =>
-                          chooseQuickDate(option.days)
-                        }
-                        style={[
-                          styles.quickDateButton,
-                          selected &&
-                            styles.quickDateButtonSelected,
-                        ]}
-                      >
-                        <Text
+                            deletingId !== null
+                          }
+                          accessibilityRole="button"
+                          accessibilityState={{
+                            selected,
+                            disabled:
+                              isSaving ||
+                              deletingId !== null,
+                          }}
+                          onPress={() =>
+                            chooseQuickDate(
+                              option.days,
+                            )
+                          }
                           style={[
-                            styles.quickDateText,
+                            styles.quickDateButton,
                             selected &&
-                              styles.quickDateTextSelected,
+                              styles.quickDateButtonSelected,
                           ]}
                         >
-                          {option.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
+                          <Text
+                            style={[
+                              styles.quickDateText,
+                              selected &&
+                                styles.quickDateTextSelected,
+                            ]}
+                          >
+                            {option.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    },
+                  )}
                 </View>
-
-                {/* REASON */}
 
                 <View style={styles.reasonHeader}>
                   <Text style={styles.fieldLabel}>
@@ -954,12 +946,12 @@ export default function ShopOwnerBlockedDatesScreen() {
                   textAlignVertical="top"
                   autoCapitalize="sentences"
                   placeholder="Example: Christmas Day, staff leave, maintenance, or shop event"
-                  placeholderTextColor={COLORS.textLight}
+                  placeholderTextColor={
+                    COLORS.textLight
+                  }
                   selectionColor={COLORS.navy}
                   style={styles.reasonInput}
                 />
-
-                {/* SAVE BLOCKED DATE */}
 
                 <TouchableOpacity
                   activeOpacity={0.84}
@@ -972,7 +964,9 @@ export default function ShopOwnerBlockedDatesScreen() {
                       ? 'Save blocked date changes'
                       : 'Add blocked date'
                   }
-                  onPress={() => void handleSave()}
+                  onPress={() =>
+                    void handleSave()
+                  }
                   style={[
                     styles.primaryButton,
                     (isSaving ||
@@ -997,7 +991,9 @@ export default function ShopOwnerBlockedDatesScreen() {
                     />
                   )}
 
-                  <Text style={styles.primaryButtonText}>
+                  <Text
+                    style={styles.primaryButtonText}
+                  >
                     {isSaving
                       ? 'Saving blocked date...'
                       : editingRecord
@@ -1007,15 +1003,16 @@ export default function ShopOwnerBlockedDatesScreen() {
                 </TouchableOpacity>
               </View>
 
-              {/* UPCOMING CLOSURES */}
-
               <SectionHeading
                 title="Upcoming closures"
                 subtitle={
                   upcomingBlockedDates.length === 0
                     ? 'Future full-day closures will appear here.'
-                    : `${upcomingBlockedDates.length} ${
-                        upcomingBlockedDates.length === 1
+                    : `${
+                        upcomingBlockedDates.length
+                      } ${
+                        upcomingBlockedDates.length ===
+                        1
                           ? 'date is'
                           : 'dates are'
                       } currently blocked.`
@@ -1037,35 +1034,42 @@ export default function ShopOwnerBlockedDatesScreen() {
                   </Text>
 
                   <Text style={styles.emptyText}>
-                    Your weekly business hours remain
-                    available unless another booking rule
-                    or break period blocks them.
+                    Your weekly business hours
+                    remain available unless another
+                    booking rule or break period
+                    blocks them.
                   </Text>
                 </View>
               ) : (
                 <View style={styles.dateList}>
-                  {upcomingBlockedDates.map((item) => (
-                    <BlockedDateCard
-                      key={item.id}
-                      item={item}
-                      past={false}
-                      isEditing={selectedId === item.id}
-                      isDeleting={deletingId === item.id}
-                      disabled={
-                        isSaving ||
-                        (deletingId !== null &&
-                          deletingId !== item.id)
-                      }
-                      onEdit={() => beginEdit(item)}
-                      onDelete={() =>
-                        confirmDelete(item)
-                      }
-                    />
-                  ))}
+                  {upcomingBlockedDates.map(
+                    (item) => (
+                      <BlockedDateCard
+                        key={item.id}
+                        item={item}
+                        past={false}
+                        isEditing={
+                          selectedId === item.id
+                        }
+                        isDeleting={
+                          deletingId === item.id
+                        }
+                        disabled={
+                          isSaving ||
+                          (deletingId !== null &&
+                            deletingId !== item.id)
+                        }
+                        onEdit={() =>
+                          beginEdit(item)
+                        }
+                        onDelete={() =>
+                          confirmDelete(item)
+                        }
+                      />
+                    ),
+                  )}
                 </View>
               )}
-
-              {/* PAST CLOSURES */}
 
               {pastBlockedDates.length > 0 ? (
                 <>
@@ -1075,28 +1079,30 @@ export default function ShopOwnerBlockedDatesScreen() {
                   />
 
                   <View style={styles.dateList}>
-                    {pastBlockedDates.map((item) => (
-                      <BlockedDateCard
-                        key={item.id}
-                        item={item}
-                        past
-                        isEditing={false}
-                        isDeleting={deletingId === item.id}
-                        disabled={
-                          isSaving ||
-                          (deletingId !== null &&
-                            deletingId !== item.id)
-                        }
-                        onDelete={() =>
-                          confirmDelete(item)
-                        }
-                      />
-                    ))}
+                    {pastBlockedDates.map(
+                      (item) => (
+                        <BlockedDateCard
+                          key={item.id}
+                          item={item}
+                          past
+                          isEditing={false}
+                          isDeleting={
+                            deletingId === item.id
+                          }
+                          disabled={
+                            isSaving ||
+                            (deletingId !== null &&
+                              deletingId !== item.id)
+                          }
+                          onDelete={() =>
+                            confirmDelete(item)
+                          }
+                        />
+                      ),
+                    )}
                   </View>
                 </>
               ) : null}
-
-              {/* BREAK PERIODS NAVIGATION */}
 
               <View style={styles.relatedCard}>
                 <View style={styles.relatedHeader}>
@@ -1108,15 +1114,24 @@ export default function ShopOwnerBlockedDatesScreen() {
                     />
                   </View>
 
-                  <View style={styles.relatedContent}>
-                    <Text style={styles.relatedTitle}>
-                      Only unavailable for part of the day?
+                  <View
+                    style={styles.relatedContent}
+                  >
+                    <Text
+                      style={styles.relatedTitle}
+                    >
+                      Only unavailable for part
+                      of the day?
                     </Text>
 
-                    <Text style={styles.relatedText}>
-                      Use Break Periods for recurring lunch,
-                      cleaning, rest, or other unavailable
-                      time instead of closing the whole date.
+                    <Text
+                      style={styles.relatedText}
+                    >
+                      Use Break Periods for
+                      recurring lunch, cleaning,
+                      rest, or other unavailable
+                      time instead of closing
+                      the whole date.
                     </Text>
                   </View>
                 </View>
@@ -1131,7 +1146,9 @@ export default function ShopOwnerBlockedDatesScreen() {
                   }
                   style={styles.relatedButton}
                 >
-                  <Text style={styles.relatedButtonText}>
+                  <Text
+                    style={styles.relatedButtonText}
+                  >
                     Open break periods
                   </Text>
 
@@ -1147,16 +1164,10 @@ export default function ShopOwnerBlockedDatesScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* ==================================================
-          SHARED STYLEHUB MODAL
-
-          Red: Remove blocked date
-          Green: Successful removal
-          ================================================== */}
-
       <StyleHubModal
         visible={
-          deleteTarget !== null || deleteSuccessVisible
+          deleteTarget !== null ||
+          deleteSuccessVisible
         }
         onClose={closeDeleteModal}
         title={
@@ -1168,7 +1179,9 @@ export default function ShopOwnerBlockedDatesScreen() {
           deleteSuccessVisible
             ? successMessage
             : deleteTarget
-              ? isPastDate(deleteTarget.blocked_date)
+              ? isPastDate(
+                    deleteTarget.blocked_date,
+                  )
                 ? `Remove ${formatDisplayDate(
                     deleteTarget.blocked_date,
                   )} from your closure history? This will not change past appointments.`
@@ -1178,7 +1191,9 @@ export default function ShopOwnerBlockedDatesScreen() {
               : 'This date will no longer be blocked.'
         }
         tone={
-          deleteSuccessVisible ? 'success' : 'danger'
+          deleteSuccessVisible
+            ? 'success'
+            : 'danger'
         }
         icon={
           deleteSuccessVisible
@@ -1207,14 +1222,14 @@ export default function ShopOwnerBlockedDatesScreen() {
                   variant: 'danger',
                   icon: 'trash-outline',
                   loading: deletingId !== null,
-                  onPress: () => void handleDelete(),
+                  onPress: () =>
+                    void handleDelete(),
                 },
               ]
         }
       >
-        {/* LARAVEL ERROR INSIDE MODAL */}
-
-        {!deleteSuccessVisible && deleteModalError ? (
+        {!deleteSuccessVisible &&
+        deleteModalError ? (
           <View style={styles.deleteModalError}>
             <Ionicons
               name="alert-circle-outline"
@@ -1222,7 +1237,9 @@ export default function ShopOwnerBlockedDatesScreen() {
               color={COLORS.danger}
             />
 
-            <Text style={styles.deleteModalErrorText}>
+            <Text
+              style={styles.deleteModalErrorText}
+            >
               {deleteModalError}
             </Text>
           </View>
@@ -1231,10 +1248,6 @@ export default function ShopOwnerBlockedDatesScreen() {
     </SafeAreaView>
   );
 }
-
-/* ==========================================================
-   SECTION HEADING
-   ========================================================== */
 
 function SectionHeading({
   title,
@@ -1275,10 +1288,6 @@ function SectionHeading({
   );
 }
 
-/* ==========================================================
-   OVERVIEW STAT
-   ========================================================== */
-
 function OverviewStat({
   value,
   label,
@@ -1298,10 +1307,6 @@ function OverviewStat({
     </View>
   );
 }
-
-/* ==========================================================
-   BLOCKED DATE CARD
-   ========================================================== */
 
 function BlockedDateCard({
   item,
@@ -1345,12 +1350,15 @@ function BlockedDateCard({
               style={styles.dateCardTitle}
               numberOfLines={1}
             >
-              {item.reason?.trim() || 'Shop closed'}
+              {item.reason?.trim() ||
+                'Shop closed'}
             </Text>
 
             {isEditing ? (
               <View style={styles.editingBadge}>
-                <Text style={styles.editingBadgeText}>
+                <Text
+                  style={styles.editingBadgeText}
+                >
                   Editing
                 </Text>
               </View>
@@ -1375,15 +1383,15 @@ function BlockedDateCard({
         </View>
       </View>
 
-      {/* CLOSURE DESCRIPTION */}
-
       <View style={styles.dateImpactPanel}>
         <View style={styles.dateImpactIcon}>
           <Ionicons
             name="ban-outline"
             size={18}
             color={
-              past ? COLORS.textMuted : COLORS.orange
+              past
+                ? COLORS.textMuted
+                : COLORS.orange
             }
           />
         </View>
@@ -1400,8 +1408,6 @@ function BlockedDateCard({
           </Text>
         </View>
       </View>
-
-      {/* ACTION BUTTONS */}
 
       <View style={styles.dateActions}>
         {!past && onEdit ? (
@@ -1454,17 +1460,15 @@ function BlockedDateCard({
           )}
 
           <Text style={styles.removeButtonText}>
-            {isDeleting ? 'Removing...' : 'Remove'}
+            {isDeleting
+              ? 'Removing...'
+              : 'Remove'}
           </Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 }
-
-/* ==========================================================
-   MESSAGE BOX
-   ========================================================== */
 
 function MessageBox({
   type,
@@ -1497,7 +1501,9 @@ function MessageBox({
           }
           size={20}
           color={
-            success ? COLORS.success : COLORS.danger
+            success
+              ? COLORS.success
+              : COLORS.danger
           }
         />
       </View>
@@ -1524,20 +1530,14 @@ function MessageBox({
   );
 }
 
-/* ==========================================================
-   COMPLETE SCREEN STYLES
-   ========================================================== */
-
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
-
   flex: {
     flex: 1,
   },
-
   container: {
     width: '100%',
     maxWidth: LAYOUT.contentMaxWidth,
@@ -1546,15 +1546,11 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.sm,
     paddingBottom: 48,
   },
-
-  /* TOP BAR */
-
   topBar: {
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
   },
-
   topIconButton: {
     width: LAYOUT.iconButtonSize,
     height: LAYOUT.iconButtonSize,
@@ -1562,39 +1558,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: RADII.pill,
   },
-
   topBarTitleBlock: {
     flex: 1,
     marginHorizontal: 6,
   },
-
   topBarTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
     textAlign: 'center',
   },
-
   topBarCaption: {
     marginTop: 1,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     textAlign: 'center',
   },
-
-  /* HEADER */
-
   header: {
     marginTop: SPACING.lg,
   },
-
   eyebrow: {
     color: COLORS.accent,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
     letterSpacing: 1.2,
   },
-
   title: {
     maxWidth: 560,
     marginTop: 5,
@@ -1604,7 +1592,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.6,
   },
-
   subtitle: {
     maxWidth: 600,
     marginTop: 8,
@@ -1612,9 +1599,6 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.body,
     lineHeight: 21,
   },
-
-  /* MESSAGES */
-
   messageBox: {
     marginTop: SPACING.lg,
     flexDirection: 'row',
@@ -1623,7 +1607,6 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: RADII.md,
   },
-
   messageIcon: {
     width: 31,
     height: 31,
@@ -1632,25 +1615,19 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: COLORS.surface,
   },
-
   messageContent: {
     flex: 1,
   },
-
   messageTitle: {
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   messageText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
-  /* LOADING */
-
   loadingCard: {
     marginTop: SPACING.xl,
     alignItems: 'center',
@@ -1661,7 +1638,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xl,
     backgroundColor: COLORS.surface,
   },
-
   loadingIcon: {
     width: 54,
     height: 54,
@@ -1670,14 +1646,12 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   loadingTitle: {
     marginTop: 14,
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   loadingText: {
     maxWidth: 320,
     marginTop: 5,
@@ -1686,9 +1660,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     textAlign: 'center',
   },
-
-  /* OVERVIEW */
-
   overviewCard: {
     marginTop: SPACING.xl,
     padding: 18,
@@ -1696,19 +1667,16 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
     ...SHADOWS.card,
   },
-
   overviewHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-
   overviewLabel: {
     color: '#D4DAE1',
     fontSize: TYPOGRAPHY.caption,
     fontWeight: '600',
   },
-
   overviewValue: {
     marginTop: 4,
     color: COLORS.white,
@@ -1716,7 +1684,6 @@ const styles = StyleSheet.create({
     lineHeight: 38,
     fontWeight: '800',
   },
-
   overviewIcon: {
     width: 48,
     height: 48,
@@ -1725,7 +1692,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: COLORS.navyMuted,
   },
-
   overviewStats: {
     marginTop: 18,
     paddingTop: 16,
@@ -1734,32 +1700,25 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.navyMuted,
   },
-
   overviewStat: {
     flex: 1,
   },
-
   overviewStatValue: {
     color: COLORS.white,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   overviewStatLabel: {
     marginTop: 3,
     color: '#D4DAE1',
     fontSize: TYPOGRAPHY.micro,
   },
-
   overviewDivider: {
     width: 1,
     height: 34,
     marginHorizontal: 12,
     backgroundColor: COLORS.navyMuted,
   },
-
-  /* INFORMATION */
-
   infoCard: {
     marginTop: 12,
     flexDirection: 'row',
@@ -1771,7 +1730,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     backgroundColor: COLORS.surface,
   },
-
   infoIcon: {
     width: 38,
     height: 38,
@@ -1780,26 +1738,20 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: COLORS.blueSoft,
   },
-
   infoContent: {
     flex: 1,
   },
-
   infoTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   infoText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
-  /* SECTION HEADINGS */
-
   sectionHeading: {
     marginTop: SPACING.xxl,
     marginBottom: 12,
@@ -1807,25 +1759,21 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 12,
   },
-
   sectionHeadingCopy: {
     flex: 1,
   },
-
   sectionTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.section,
     fontWeight: '800',
     letterSpacing: -0.3,
   },
-
   sectionSubtitle: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 17,
   },
-
   sectionAction: {
     minHeight: 36,
     alignItems: 'center',
@@ -1836,15 +1784,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surface,
   },
-
   sectionActionText: {
     color: COLORS.navy,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
-  /* FORM */
-
   formCard: {
     padding: 16,
     borderWidth: 1,
@@ -1853,7 +1797,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     ...SHADOWS.card,
   },
-
   datePreview: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1862,7 +1805,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   datePreviewCalendar: {
     width: 54,
     overflow: 'hidden',
@@ -1872,7 +1814,6 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.surface,
   },
-
   datePreviewMonth: {
     width: '100%',
     paddingVertical: 4,
@@ -1883,7 +1824,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.7,
     textAlign: 'center',
   },
-
   datePreviewDay: {
     paddingVertical: 6,
     color: COLORS.text,
@@ -1891,25 +1831,21 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontWeight: '800',
   },
-
   datePreviewContent: {
     flex: 1,
     minWidth: 0,
   },
-
   datePreviewTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   datePreviewText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
-
   dateStatusBadge: {
     minHeight: 29,
     alignItems: 'center',
@@ -1917,30 +1853,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     borderRadius: RADII.pill,
   },
-
   dateStatusUpcoming: {
     backgroundColor: COLORS.orangeSoft,
   },
-
   dateStatusPast: {
     backgroundColor: COLORS.surface,
   },
-
   dateStatusText: {
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
   dateStatusTextUpcoming: {
     color: COLORS.orange,
   },
-
   dateStatusTextPast: {
     color: COLORS.textMuted,
   },
-
-  /* DATE INPUT */
-
   fieldHeader: {
     marginTop: 18,
     marginBottom: 8,
@@ -1949,19 +1877,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
   },
-
   fieldLabel: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   fieldHint: {
     color: COLORS.textLight,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '600',
   },
-
   dateInputShell: {
     minHeight: 52,
     flexDirection: 'row',
@@ -1973,7 +1898,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   dateInput: {
     flex: 1,
     minHeight: 50,
@@ -1981,9 +1905,6 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.body,
     fontWeight: '700',
   },
-
-  /* QUICK DATE SELECTION */
-
   quickLabel: {
     marginTop: 13,
     marginBottom: 8,
@@ -1991,13 +1912,11 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '700',
   },
-
   quickDates: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-
   quickDateButton: {
     minHeight: 36,
     alignItems: 'center',
@@ -2008,24 +1927,18 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     backgroundColor: COLORS.surface,
   },
-
   quickDateButtonSelected: {
     borderColor: COLORS.primary,
     backgroundColor: COLORS.primary,
   },
-
   quickDateText: {
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
   quickDateTextSelected: {
     color: COLORS.white,
   },
-
-  /* REASON INPUT */
-
   reasonHeader: {
     marginTop: 18,
     marginBottom: 8,
@@ -2034,13 +1947,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
   },
-
   optionalText: {
     color: COLORS.textLight,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '600',
   },
-
   reasonInput: {
     minHeight: 105,
     paddingHorizontal: 14,
@@ -2053,9 +1964,6 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.body,
     lineHeight: 20,
   },
-
-  /* SAVE BUTTON */
-
   primaryButton: {
     minHeight: LAYOUT.buttonHeight,
     marginTop: 16,
@@ -2067,19 +1975,14 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.primary,
   },
-
   primaryButtonText: {
     color: COLORS.white,
     fontSize: TYPOGRAPHY.body,
     fontWeight: '800',
   },
-
   disabledButton: {
     opacity: 0.5,
   },
-
-  /* EMPTY STATE */
-
   emptyCard: {
     alignItems: 'center',
     paddingHorizontal: 24,
@@ -2089,7 +1992,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xl,
     backgroundColor: COLORS.surface,
   },
-
   emptyIcon: {
     width: 58,
     height: 58,
@@ -2098,14 +2000,12 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     backgroundColor: COLORS.accentSoft,
   },
-
   emptyTitle: {
     marginTop: 14,
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   emptyText: {
     maxWidth: 350,
     marginTop: 6,
@@ -2114,13 +2014,9 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: 'center',
   },
-
-  /* BLOCKED DATE LIST */
-
   dateList: {
     gap: 12,
   },
-
   dateCard: {
     padding: 16,
     borderWidth: 1,
@@ -2129,23 +2025,19 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     ...SHADOWS.card,
   },
-
   dateCardPast: {
     backgroundColor: COLORS.surfaceSoft,
     shadowOpacity: 0,
     elevation: 0,
   },
-
   dateCardEditing: {
     borderColor: COLORS.navy,
   },
-
   dateCardTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
-
   calendarBadge: {
     width: 54,
     overflow: 'hidden',
@@ -2155,7 +2047,6 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.surface,
   },
-
   calendarMonth: {
     width: '100%',
     paddingVertical: 4,
@@ -2166,7 +2057,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.7,
     textAlign: 'center',
   },
-
   calendarDay: {
     paddingVertical: 6,
     color: COLORS.text,
@@ -2174,19 +2064,16 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontWeight: '800',
   },
-
   dateCardIdentity: {
     flex: 1,
     minWidth: 0,
   },
-
   dateCardTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
-
   dateCardTitle: {
     flex: 1,
     minWidth: 0,
@@ -2194,13 +2081,11 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   dateCardDate: {
     marginTop: 4,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
   },
-
   editingBadge: {
     minHeight: 27,
     alignItems: 'center',
@@ -2209,13 +2094,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     backgroundColor: COLORS.blueSoft,
   },
-
   editingBadgeText: {
     color: COLORS.blue,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
   pastBadge: {
     minHeight: 27,
     alignItems: 'center',
@@ -2224,13 +2107,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     backgroundColor: COLORS.border,
   },
-
   pastBadgeText: {
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
   todayBadge: {
     minHeight: 27,
     alignItems: 'center',
@@ -2239,15 +2120,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     backgroundColor: COLORS.warningSoft,
   },
-
   todayBadgeText: {
     color: COLORS.warning,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
-  /* CLOSURE IMPACT */
-
   dateImpactPanel: {
     marginTop: 14,
     flexDirection: 'row',
@@ -2257,7 +2134,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   dateImpactIcon: {
     width: 36,
     height: 36,
@@ -2266,26 +2142,20 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: COLORS.surface,
   },
-
   dateImpactContent: {
     flex: 1,
   },
-
   dateImpactTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.caption,
     fontWeight: '800',
   },
-
   dateImpactText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
-
-  /* CARD ACTIONS */
-
   dateActions: {
     marginTop: 14,
     paddingTop: 13,
@@ -2294,7 +2164,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
   },
-
   editButton: {
     flex: 1,
     minHeight: LAYOUT.compactButtonHeight,
@@ -2307,13 +2176,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   editButtonText: {
     color: COLORS.navy,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   removeButton: {
     flex: 1,
     minHeight: LAYOUT.compactButtonHeight,
@@ -2326,19 +2193,14 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.dangerSoft,
   },
-
   removeButtonFull: {
     flex: 1,
   },
-
   removeButtonText: {
     color: COLORS.danger,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
-  /* SHARED MODAL ERROR */
-
   deleteModalError: {
     width: '100%',
     flexDirection: 'row',
@@ -2348,16 +2210,12 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.dangerSoft,
   },
-
   deleteModalErrorText: {
     flex: 1,
     color: COLORS.danger,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
-  /* RELATED FEATURE */
-
   relatedCard: {
     marginTop: SPACING.xxl,
     padding: 16,
@@ -2366,13 +2224,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xl,
     backgroundColor: COLORS.surface,
   },
-
   relatedHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 11,
   },
-
   relatedIcon: {
     width: 40,
     height: 40,
@@ -2381,24 +2237,20 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.accentSoft,
   },
-
   relatedContent: {
     flex: 1,
   },
-
   relatedTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   relatedText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
   relatedButton: {
     minHeight: LAYOUT.compactButtonHeight,
     marginTop: 14,
@@ -2411,7 +2263,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   relatedButtonText: {
     color: COLORS.navy,
     fontSize: TYPOGRAPHY.secondary,

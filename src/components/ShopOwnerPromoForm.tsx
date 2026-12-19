@@ -1,66 +1,86 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import {
-    ActivityIndicator,
-    StyleSheet,
-    Switch,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 
 import { COLORS } from '@/src/constants/colors';
 import {
-    RADII,
-    SHADOWS,
-    TYPOGRAPHY,
+  RADII,
+  SHADOWS,
+  TYPOGRAPHY,
 } from '@/src/constants/design';
 import type {
-    ShopOwnerPromoDiscountType,
-    ShopOwnerService,
+  ShopOwnerPromoDiscountType,
+  ShopOwnerService,
 } from '@/src/types/shop-owner';
+import {
+  promoApiDateTimeToInput,
+  promoDateTimeInputToApi,
+} from '@/src/utils/date-time-input';
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
+type IconName =
+  ComponentProps<typeof Ionicons>['name'];
 
 interface ShopOwnerPromoFormProps {
   services: ShopOwnerService[];
   isLoadingServices: boolean;
+
   serviceId: number | null;
   title: string;
   description: string;
+
   discountType: ShopOwnerPromoDiscountType;
   discountValue: string;
+
   startsAt: string;
   endsAt: string;
+
   isActive: boolean;
   disabled?: boolean;
-  onServiceIdChange: (value: number | null) => void;
-  onTitleChange: (value: string) => void;
-  onDescriptionChange: (value: string) => void;
-  onDiscountTypeChange: (value: ShopOwnerPromoDiscountType) => void;
-  onDiscountValueChange: (value: string) => void;
-  onStartsAtChange: (value: string) => void;
-  onEndsAtChange: (value: string) => void;
-  onActiveChange: (value: boolean) => void;
+
+  onServiceIdChange: (
+    value: number | null,
+  ) => void;
+
+  onTitleChange: (
+    value: string,
+  ) => void;
+
+  onDescriptionChange: (
+    value: string,
+  ) => void;
+
+  onDiscountTypeChange: (
+    value: ShopOwnerPromoDiscountType,
+  ) => void;
+
+  onDiscountValueChange: (
+    value: string,
+  ) => void;
+
+  onStartsAtChange: (
+    value: string,
+  ) => void;
+
+  onEndsAtChange: (
+    value: string,
+  ) => void;
+
+  onActiveChange: (
+    value: boolean,
+  ) => void;
 }
 
-const MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const;
-
-export function isValidPromoDateTime(value: string): boolean {
+export function isValidPromoDateTime(
+  value: string,
+): boolean {
   const match =
     /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(
       value,
@@ -110,7 +130,10 @@ export function validatePromoDiscount(
 
   const amount = Number(clean);
 
-  if (!Number.isFinite(amount) || amount <= 0) {
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
     return 'Discount must be greater than zero.';
   }
 
@@ -118,22 +141,34 @@ export function validatePromoDiscount(
     return 'Discount value is too large.';
   }
 
-  if (type === 'percentage' && amount > 100) {
+  if (
+    type === 'percentage' &&
+    amount > 100
+  ) {
     return 'Percentage discount cannot exceed 100%.';
   }
 
   return null;
 }
 
-export function cleanPromoDiscountInput(value: string): string {
-  const clean = value.replace(/[^0-9.]/g, '');
-  const firstDecimal = clean.indexOf('.');
+export function cleanPromoDiscountInput(
+  value: string,
+): string {
+  const clean = value.replace(
+    /[^0-9.]/g,
+    '',
+  );
+
+  const firstDecimal =
+    clean.indexOf('.');
 
   if (firstDecimal < 0) {
     return clean.slice(0, 8);
   }
 
-  const whole = clean.slice(0, firstDecimal).slice(0, 8);
+  const whole = clean
+    .slice(0, firstDecimal)
+    .slice(0, 8);
 
   const decimal = clean
     .slice(firstDecimal + 1)
@@ -143,35 +178,19 @@ export function cleanPromoDiscountInput(value: string): string {
   return `${whole}.${decimal}`;
 }
 
-function formatDateTimePreview(value: string): string {
-  if (!isValidPromoDateTime(value)) {
+function formatDateTimePreview(
+  value: string,
+): string {
+  const apiDateTime =
+    promoDateTimeInputToApi(value);
+
+  if (!apiDateTime) {
     return value.trim() || 'Not set';
   }
 
-  const match =
-    /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(
-      value,
-    );
-
-  if (!match) {
-    return value;
-  }
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const hour24 = Number(match[4]);
-  const minute = match[5];
-
-  const suffix =
-    hour24 >= 12
-      ? 'PM'
-      : 'AM';
-
-  const hour12 =
-    hour24 % 12 || 12;
-
-  return `${MONTHS[month - 1]} ${day}, ${year} · ${hour12}:${minute} ${suffix}`;
+  return promoApiDateTimeToInput(
+    apiDateTime,
+  );
 }
 
 function formatDiscountPreview(
@@ -229,12 +248,11 @@ export default function ShopOwnerPromoForm({
   const targetLabel =
     serviceId === null
       ? 'Entire shop'
-      : selectedService?.name ?? 'Selected service';
+      : selectedService?.name ??
+        'Selected service';
 
   return (
     <>
-      {/* PROMOTION PREVIEW */}
-
       <View style={styles.previewCard}>
         <View style={styles.previewTopRow}>
           <View style={styles.previewIcon}>
@@ -248,7 +266,6 @@ export default function ShopOwnerPromoForm({
           <View
             style={[
               styles.previewStatus,
-
               isActive
                 ? styles.previewStatusActive
                 : styles.previewStatusInactive,
@@ -257,12 +274,10 @@ export default function ShopOwnerPromoForm({
             <View
               style={[
                 styles.previewStatusDot,
-
                 {
-                  backgroundColor:
-                    isActive
-                      ? COLORS.green
-                      : COLORS.textMuted,
+                  backgroundColor: isActive
+                    ? COLORS.green
+                    : COLORS.textMuted,
                 },
               ]}
             />
@@ -270,12 +285,10 @@ export default function ShopOwnerPromoForm({
             <Text
               style={[
                 styles.previewStatusText,
-
                 {
-                  color:
-                    isActive
-                      ? COLORS.green
-                      : COLORS.textMuted,
+                  color: isActive
+                    ? COLORS.green
+                    : COLORS.textMuted,
                 },
               ]}
             >
@@ -290,17 +303,22 @@ export default function ShopOwnerPromoForm({
           style={styles.previewTitle}
           numberOfLines={2}
         >
-          {title.trim() || 'New promotion'}
+          {title.trim() ||
+            'New promotion'}
         </Text>
 
-        <Text style={styles.previewDiscount}>
+        <Text
+          style={styles.previewDiscount}
+        >
           {formatDiscountPreview(
             discountType,
             discountValue,
           )}
         </Text>
 
-        <View style={styles.previewTargetRow}>
+        <View
+          style={styles.previewTargetRow}
+        >
           <Ionicons
             name={
               serviceId === null
@@ -323,30 +341,26 @@ export default function ShopOwnerPromoForm({
           <PreviewPeriodRow
             icon="play-outline"
             label="Starts"
-            value={
-              formatDateTimePreview(
-                startsAt,
-              )
-            }
+            value={formatDateTimePreview(
+              startsAt,
+            )}
           />
 
           <View
-            style={styles.previewPeriodDivider}
+            style={
+              styles.previewPeriodDivider
+            }
           />
 
           <PreviewPeriodRow
             icon="stop-outline"
             label="Ends"
-            value={
-              formatDateTimePreview(
-                endsAt,
-              )
-            }
+            value={formatDateTimePreview(
+              endsAt,
+            )}
           />
         </View>
       </View>
-
-      {/* TARGET */}
 
       <FormSection
         icon="locate-outline"
@@ -361,44 +375,62 @@ export default function ShopOwnerPromoForm({
             serviceId === null
           }
           disabled={disabled}
-          onPress={
-            () =>
-              onServiceIdChange(
-                null,
-              )
+          onPress={() =>
+            onServiceIdChange(null)
           }
         />
 
-        <Text style={styles.targetSubheading}>
+        <Text
+          style={
+            styles.targetSubheading
+          }
+        >
           Specific service
         </Text>
 
         {isLoadingServices ? (
-          <View style={styles.servicesLoading}>
+          <View
+            style={
+              styles.servicesLoading
+            }
+          >
             <ActivityIndicator
               size="small"
               color={COLORS.navy}
             />
 
-            <Text style={styles.servicesLoadingText}>
+            <Text
+              style={
+                styles.servicesLoadingText
+              }
+            >
               Loading services...
             </Text>
           </View>
         ) : services.length === 0 ? (
-          <View style={styles.servicesEmpty}>
+          <View
+            style={styles.servicesEmpty}
+          >
             <Ionicons
               name="cut-outline"
               size={20}
               color={COLORS.textMuted}
             />
 
-            <Text style={styles.servicesEmptyText}>
-              No services are available yet. You can still create a
+            <Text
+              style={
+                styles.servicesEmptyText
+              }
+            >
+              No services are available
+              yet. You can still create a
               shop-wide promotion.
             </Text>
           </View>
         ) : (
-          <View style={styles.serviceList}>
+          <View
+            style={styles.serviceList}
+          >
             {services.map(
               (service) => (
                 <TargetOption
@@ -407,21 +439,25 @@ export default function ShopOwnerPromoForm({
                   title={service.name}
                   description={
                     service.is_active
-                      ? `Active · ₱${Number(service.price).toFixed(2)}`
-                      : `Inactive · ₱${Number(service.price).toFixed(2)}`
+                      ? `Active · ₱${Number(
+                          service.price,
+                        ).toFixed(2)}`
+                      : `Inactive · ₱${Number(
+                          service.price,
+                        ).toFixed(2)}`
                   }
                   selected={
-                    serviceId === service.id
+                    serviceId ===
+                    service.id
                   }
                   disabled={disabled}
                   muted={
                     !service.is_active
                   }
-                  onPress={
-                    () =>
-                      onServiceIdChange(
-                        service.id,
-                      )
+                  onPress={() =>
+                    onServiceIdChange(
+                      service.id,
+                    )
                   }
                 />
               ),
@@ -429,8 +465,6 @@ export default function ShopOwnerPromoForm({
           </View>
         )}
       </FormSection>
-
-      {/* DETAILS */}
 
       <FormSection
         icon="document-text-outline"
@@ -444,17 +478,13 @@ export default function ShopOwnerPromoForm({
 
         <TextInput
           value={title}
-          onChangeText={
-            (value) => {
-              if (
-                value.length <= 150
-              ) {
-                onTitleChange(
-                  value,
-                );
-              }
+          onChangeText={(value) => {
+            if (
+              value.length <= 150
+            ) {
+              onTitleChange(value);
             }
-          }
+          }}
           editable={!disabled}
           autoCapitalize="sentences"
           placeholder="Example: Back to School Special"
@@ -464,7 +494,9 @@ export default function ShopOwnerPromoForm({
           style={styles.input}
         />
 
-        <View style={styles.fieldSpacer} />
+        <View
+          style={styles.fieldSpacer}
+        />
 
         <FieldHeader
           label="Description"
@@ -473,17 +505,15 @@ export default function ShopOwnerPromoForm({
 
         <TextInput
           value={description}
-          onChangeText={
-            (value) => {
-              if (
-                value.length <= 5000
-              ) {
-                onDescriptionChange(
-                  value,
-                );
-              }
+          onChangeText={(value) => {
+            if (
+              value.length <= 5000
+            ) {
+              onDescriptionChange(
+                value,
+              );
             }
-          }
+          }}
           editable={!disabled}
           multiline
           textAlignVertical="top"
@@ -495,14 +525,16 @@ export default function ShopOwnerPromoForm({
         />
       </FormSection>
 
-      {/* DISCOUNT */}
-
       <FormSection
         icon="cash-outline"
         title="Discount"
         subtitle="Choose how the discount is calculated and enter its value."
       >
-        <View style={styles.discountTypeRow}>
+        <View
+          style={
+            styles.discountTypeRow
+          }
+        >
           <DiscountTypeOption
             icon="pricetag-outline"
             title="Percentage"
@@ -512,11 +544,10 @@ export default function ShopOwnerPromoForm({
               'percentage'
             }
             disabled={disabled}
-            onPress={
-              () =>
-                onDiscountTypeChange(
-                  'percentage',
-                )
+            onPress={() =>
+              onDiscountTypeChange(
+                'percentage',
+              )
             }
           />
 
@@ -529,29 +560,44 @@ export default function ShopOwnerPromoForm({
               'fixed_amount'
             }
             disabled={disabled}
-            onPress={
-              () =>
-                onDiscountTypeChange(
-                  'fixed_amount',
-                )
+            onPress={() =>
+              onDiscountTypeChange(
+                'fixed_amount',
+              )
             }
           />
         </View>
 
-        <View style={styles.fieldSpacer} />
+        <View
+          style={styles.fieldSpacer}
+        />
 
         <FieldHeader
           label={
-            discountType === 'percentage'
+            discountType ===
+            'percentage'
               ? 'Discount percentage'
               : 'Discount amount'
           }
         />
 
-        <View style={styles.discountInputShell}>
-          <View style={styles.discountPrefix}>
-            <Text style={styles.discountPrefixText}>
-              {discountType === 'percentage'
+        <View
+          style={
+            styles.discountInputShell
+          }
+        >
+          <View
+            style={
+              styles.discountPrefix
+            }
+          >
+            <Text
+              style={
+                styles.discountPrefixText
+              }
+            >
+              {discountType ===
+              'percentage'
                 ? '%'
                 : '₱'}
             </Text>
@@ -559,36 +605,39 @@ export default function ShopOwnerPromoForm({
 
           <TextInput
             value={discountValue}
-            onChangeText={
-              (value) =>
-                onDiscountValueChange(
-                  cleanPromoDiscountInput(
-                    value,
-                  ),
-                )
+            onChangeText={(value) =>
+              onDiscountValueChange(
+                cleanPromoDiscountInput(
+                  value,
+                ),
+              )
             }
             editable={!disabled}
             keyboardType="decimal-pad"
             placeholder={
-              discountType === 'percentage'
+              discountType ===
+              'percentage'
                 ? '20'
                 : '100.00'
             }
             placeholderTextColor={
               COLORS.textLight
             }
-            style={styles.discountInput}
+            style={
+              styles.discountInput
+            }
           />
         </View>
 
-        <Text style={styles.fieldHelp}>
-          {discountType === 'percentage'
+        <Text
+          style={styles.fieldHelp}
+        >
+          {discountType ===
+          'percentage'
             ? 'Percentage discounts can be greater than 0% and up to 100%.'
             : 'Enter the peso amount that should be deducted from the eligible service price.'}
         </Text>
       </FormSection>
-
-      {/* PERIOD */}
 
       <FormSection
         icon="calendar-outline"
@@ -599,20 +648,26 @@ export default function ShopOwnerPromoForm({
           icon="play-outline"
           label="Starts at"
           value={startsAt}
-          placeholder="2026-09-01 08:00:00"
+          placeholder="09/01/2026 8:00 AM"
           disabled={disabled}
           onChange={
             onStartsAtChange
           }
         />
 
-        <View style={styles.dateConnector}>
+        <View
+          style={styles.dateConnector}
+        >
           <View
-            style={styles.dateConnectorLine}
+            style={
+              styles.dateConnectorLine
+            }
           />
 
           <View
-            style={styles.dateConnectorIcon}
+            style={
+              styles.dateConnectorIcon
+            }
           >
             <Ionicons
               name="arrow-down"
@@ -622,7 +677,9 @@ export default function ShopOwnerPromoForm({
           </View>
 
           <View
-            style={styles.dateConnectorLine}
+            style={
+              styles.dateConnectorLine
+            }
           />
         </View>
 
@@ -630,39 +687,47 @@ export default function ShopOwnerPromoForm({
           icon="stop-outline"
           label="Ends at"
           value={endsAt}
-          placeholder="2026-09-30 23:59:59"
+          placeholder="09/30/2026 11:59 PM"
           disabled={disabled}
           onChange={
             onEndsAtChange
           }
         />
 
-        <View style={styles.formatHint}>
+        <View
+          style={styles.formatHint}
+        >
           <Ionicons
             name="information-circle-outline"
             size={17}
             color={COLORS.blue}
           />
 
-          <Text style={styles.formatHintText}>
-            Required format: YYYY-MM-DD HH:MM:SS. Example:
-            2026-09-30 23:59:59.
+          <Text
+            style={
+              styles.formatHintText
+            }
+          >
+            Use MM/DD/YYYY and a 12-hour
+            time with AM or PM. Example:
+            09/30/2026 11:59 PM.
           </Text>
         </View>
       </FormSection>
-
-      {/* VISIBILITY */}
 
       <FormSection
         icon="eye-outline"
         title="Customer visibility"
         subtitle="Disable a campaign without deleting its promotion record."
       >
-        <View style={styles.visibilityRow}>
+        <View
+          style={
+            styles.visibilityRow
+          }
+        >
           <View
             style={[
               styles.visibilityIcon,
-
               {
                 backgroundColor:
                   isActive
@@ -686,14 +751,26 @@ export default function ShopOwnerPromoForm({
             />
           </View>
 
-          <View style={styles.visibilityContent}>
-            <Text style={styles.visibilityTitle}>
+          <View
+            style={
+              styles.visibilityContent
+            }
+          >
+            <Text
+              style={
+                styles.visibilityTitle
+              }
+            >
               {isActive
                 ? 'Promotion enabled'
                 : 'Promotion disabled'}
             </Text>
 
-            <Text style={styles.visibilityText}>
+            <Text
+              style={
+                styles.visibilityText
+              }
+            >
               {isActive
                 ? 'The campaign can become customer-visible when its schedule is current and all other promo rules are satisfied.'
                 : 'Customers will not see this promotion while it is disabled.'}
@@ -710,7 +787,9 @@ export default function ShopOwnerPromoForm({
               false: COLORS.border,
               true: COLORS.green,
             }}
-            thumbColor={COLORS.white}
+            thumbColor={
+              COLORS.white
+            }
             ios_backgroundColor={
               COLORS.border
             }
@@ -743,18 +822,32 @@ function FormSection({
           />
         </View>
 
-        <View style={styles.sectionHeading}>
-          <Text style={styles.sectionTitle}>
+        <View
+          style={
+            styles.sectionHeading
+          }
+        >
+          <Text
+            style={
+              styles.sectionTitle
+            }
+          >
             {title}
           </Text>
 
-          <Text style={styles.sectionSubtitle}>
+          <Text
+            style={
+              styles.sectionSubtitle
+            }
+          >
             {subtitle}
           </Text>
         </View>
       </View>
 
-      <View style={styles.sectionBody}>
+      <View
+        style={styles.sectionBody}
+      >
         {children}
       </View>
     </View>
@@ -769,13 +862,19 @@ function FieldHeader({
   hint?: string;
 }) {
   return (
-    <View style={styles.fieldHeader}>
-      <Text style={styles.fieldLabel}>
+    <View
+      style={styles.fieldHeader}
+    >
+      <Text
+        style={styles.fieldLabel}
+      >
         {label}
       </Text>
 
       {hint ? (
-        <Text style={styles.fieldHint}>
+        <Text
+          style={styles.fieldHint}
+        >
           {hint}
         </Text>
       ) : null}
@@ -812,10 +911,8 @@ function TargetOption({
       onPress={onPress}
       style={[
         styles.targetOption,
-
         selected &&
           styles.targetOptionSelected,
-
         muted &&
           styles.targetOptionMuted,
       ]}
@@ -823,7 +920,6 @@ function TargetOption({
       <View
         style={[
           styles.targetOptionIcon,
-
           selected &&
             styles.targetOptionIconSelected,
         ]}
@@ -839,16 +935,24 @@ function TargetOption({
         />
       </View>
 
-      <View style={styles.targetOptionContent}>
+      <View
+        style={
+          styles.targetOptionContent
+        }
+      >
         <Text
-          style={styles.targetOptionTitle}
+          style={
+            styles.targetOptionTitle
+          }
           numberOfLines={1}
         >
           {title}
         </Text>
 
         <Text
-          style={styles.targetOptionDescription}
+          style={
+            styles.targetOptionDescription
+          }
           numberOfLines={2}
         >
           {description}
@@ -899,7 +1003,6 @@ function DiscountTypeOption({
       onPress={onPress}
       style={[
         styles.discountTypeOption,
-
         selected &&
           styles.discountTypeOptionSelected,
       ]}
@@ -907,7 +1010,6 @@ function DiscountTypeOption({
       <View
         style={[
           styles.discountTypeIcon,
-
           selected &&
             styles.discountTypeIconSelected,
         ]}
@@ -926,7 +1028,6 @@ function DiscountTypeOption({
       <Text
         style={[
           styles.discountTypeTitle,
-
           selected &&
             styles.discountTypeTitleSelected,
         ]}
@@ -937,7 +1038,6 @@ function DiscountTypeOption({
       <Text
         style={[
           styles.discountTypeSubtitle,
-
           selected &&
             styles.discountTypeSubtitleSelected,
         ]}
@@ -964,9 +1064,9 @@ function DateTimeField({
   onChange: (value: string) => void;
 }) {
   const valid =
-    isValidPromoDateTime(
-      value.trim(),
-    );
+    promoDateTimeInputToApi(
+      value,
+    ) !== null;
 
   return (
     <View>
@@ -975,8 +1075,14 @@ function DateTimeField({
         hint="Philippine time"
       />
 
-      <View style={styles.dateTimeInputShell}>
-        <View style={styles.dateTimeIcon}>
+      <View
+        style={
+          styles.dateTimeInputShell
+        }
+      >
+        <View
+          style={styles.dateTimeIcon}
+        >
           <Ionicons
             name={icon}
             size={17}
@@ -991,17 +1097,23 @@ function DateTimeField({
           autoCapitalize="none"
           autoCorrect={false}
           maxLength={19}
-          keyboardType="numbers-and-punctuation"
+          keyboardType="default"
           placeholder={placeholder}
           placeholderTextColor={
             COLORS.textLight
           }
-          style={styles.dateTimeInput}
+          style={
+            styles.dateTimeInput
+          }
         />
       </View>
 
       {value.trim() ? (
-        <View style={styles.datePreviewRow}>
+        <View
+          style={
+            styles.datePreviewRow
+          }
+        >
           <Ionicons
             name={
               valid
@@ -1019,12 +1131,10 @@ function DateTimeField({
           <Text
             style={[
               styles.datePreviewText,
-
               {
-                color:
-                  valid
-                    ? COLORS.green
-                    : COLORS.warning,
+                color: valid
+                  ? COLORS.green
+                  : COLORS.warning,
               },
             ]}
           >
@@ -1050,19 +1160,29 @@ function PreviewPeriodRow({
   value: string;
 }) {
   return (
-    <View style={styles.previewPeriodRow}>
+    <View
+      style={
+        styles.previewPeriodRow
+      }
+    >
       <Ionicons
         name={icon}
         size={14}
         color="#D4DAE1"
       />
 
-      <Text style={styles.previewPeriodLabel}>
+      <Text
+        style={
+          styles.previewPeriodLabel
+        }
+      >
         {label}
       </Text>
 
       <Text
-        style={styles.previewPeriodValue}
+        style={
+          styles.previewPeriodValue
+        }
         numberOfLines={1}
       >
         {value}
@@ -1078,13 +1198,11 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
     ...SHADOWS.card,
   },
-
   previewTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-
   previewIcon: {
     width: 44,
     height: 44,
@@ -1093,7 +1211,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: COLORS.navyMuted,
   },
-
   previewStatus: {
     minHeight: 29,
     flexDirection: 'row',
@@ -1102,26 +1219,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: RADII.pill,
   },
-
   previewStatusActive: {
     backgroundColor: COLORS.greenSoft,
   },
-
   previewStatusInactive: {
     backgroundColor: COLORS.surfaceSoft,
   },
-
   previewStatusDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
   },
-
   previewStatusText: {
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
   previewTitle: {
     marginTop: 18,
     color: COLORS.white,
@@ -1130,7 +1242,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.5,
   },
-
   previewDiscount: {
     marginTop: 6,
     color: COLORS.white,
@@ -1139,41 +1250,35 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.6,
   },
-
   previewTargetRow: {
     marginTop: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-
   previewTargetText: {
     flex: 1,
     color: '#D4DAE1',
     fontSize: TYPOGRAPHY.caption,
     fontWeight: '600',
   },
-
   previewPeriod: {
     marginTop: 16,
     paddingTop: 14,
     borderTopWidth: 1,
     borderTopColor: COLORS.navyMuted,
   },
-
   previewPeriodRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
   },
-
   previewPeriodLabel: {
     width: 42,
     color: '#AEB8C5',
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '700',
   },
-
   previewPeriodValue: {
     flex: 1,
     color: COLORS.white,
@@ -1181,14 +1286,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'right',
   },
-
   previewPeriodDivider: {
     height: 1,
     marginVertical: 9,
     marginLeft: 63,
     backgroundColor: COLORS.navyMuted,
   },
-
   sectionCard: {
     marginTop: 14,
     padding: 16,
@@ -1198,13 +1301,11 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     ...SHADOWS.card,
   },
-
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 11,
   },
-
   sectionIcon: {
     width: 40,
     height: 40,
@@ -1213,28 +1314,23 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.accentSoft,
   },
-
   sectionHeading: {
     flex: 1,
   },
-
   sectionTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   sectionSubtitle: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 17,
   },
-
   sectionBody: {
     marginTop: 18,
   },
-
   targetOption: {
     minHeight: 68,
     flexDirection: 'row',
@@ -1246,16 +1342,13 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   targetOptionSelected: {
     borderColor: COLORS.navy,
     backgroundColor: COLORS.accentSoft,
   },
-
   targetOptionMuted: {
     opacity: 0.72,
   },
-
   targetOptionIcon: {
     width: 40,
     height: 40,
@@ -1264,29 +1357,24 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.surface,
   },
-
   targetOptionIconSelected: {
     backgroundColor: COLORS.primary,
   },
-
   targetOptionContent: {
     flex: 1,
     minWidth: 0,
   },
-
   targetOptionTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   targetOptionDescription: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
-
   targetSubheading: {
     marginTop: 16,
     marginBottom: 9,
@@ -1296,7 +1384,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.7,
     textTransform: 'uppercase',
   },
-
   servicesLoading: {
     minHeight: 62,
     flexDirection: 'row',
@@ -1306,12 +1393,10 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   servicesLoadingText: {
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
   },
-
   servicesEmpty: {
     minHeight: 68,
     flexDirection: 'row',
@@ -1321,18 +1406,15 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   servicesEmptyText: {
     flex: 1,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 17,
   },
-
   serviceList: {
     gap: 8,
   },
-
   fieldHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1340,19 +1422,16 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 8,
   },
-
   fieldLabel: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   fieldHint: {
     color: COLORS.textLight,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '600',
   },
-
   input: {
     minHeight: 50,
     paddingHorizontal: 14,
@@ -1363,7 +1442,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surfaceSoft,
     fontSize: TYPOGRAPHY.body,
   },
-
   textArea: {
     minHeight: 118,
     paddingHorizontal: 14,
@@ -1376,16 +1454,13 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.body,
     lineHeight: 20,
   },
-
   fieldSpacer: {
     height: 18,
   },
-
   discountTypeRow: {
     flexDirection: 'row',
     gap: 10,
   },
-
   discountTypeOption: {
     flex: 1,
     minHeight: 116,
@@ -1395,12 +1470,10 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   discountTypeOptionSelected: {
     borderColor: COLORS.primary,
     backgroundColor: COLORS.primary,
   },
-
   discountTypeIcon: {
     width: 38,
     height: 38,
@@ -1409,33 +1482,27 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: COLORS.surface,
   },
-
   discountTypeIconSelected: {
     backgroundColor: COLORS.navyMuted,
   },
-
   discountTypeTitle: {
     marginTop: 10,
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   discountTypeTitleSelected: {
     color: COLORS.white,
   },
-
   discountTypeSubtitle: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 15,
   },
-
   discountTypeSubtitleSelected: {
     color: '#D4DAE1',
   },
-
   discountInputShell: {
     minHeight: 52,
     flexDirection: 'row',
@@ -1446,7 +1513,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   discountPrefix: {
     alignSelf: 'stretch',
     justifyContent: 'center',
@@ -1455,13 +1521,11 @@ const styles = StyleSheet.create({
     borderRightColor: COLORS.border,
     backgroundColor: COLORS.accentSoft,
   },
-
   discountPrefixText: {
     color: COLORS.navy,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   discountInput: {
     flex: 1,
     minHeight: 50,
@@ -1470,14 +1534,12 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.body,
     fontWeight: '700',
   },
-
   fieldHelp: {
     marginTop: 7,
     color: COLORS.textLight,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
-
   dateTimeInputShell: {
     minHeight: 54,
     flexDirection: 'row',
@@ -1489,7 +1551,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   dateTimeIcon: {
     width: 32,
     height: 32,
@@ -1498,7 +1559,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: COLORS.surface,
   },
-
   dateTimeInput: {
     flex: 1,
     minWidth: 0,
@@ -1507,33 +1567,28 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '700',
   },
-
   datePreviewRow: {
     marginTop: 7,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-
   datePreviewText: {
     flex: 1,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
     fontWeight: '600',
   },
-
   dateConnector: {
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },
-
   dateConnectorLine: {
     width: 1,
     flex: 1,
     backgroundColor: COLORS.border,
   },
-
   dateConnectorIcon: {
     width: 28,
     height: 28,
@@ -1544,7 +1599,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     backgroundColor: COLORS.surface,
   },
-
   formatHint: {
     marginTop: 14,
     flexDirection: 'row',
@@ -1554,20 +1608,17 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.blueSoft,
   },
-
   formatHintText: {
     flex: 1,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
-
   visibilityRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
   },
-
   visibilityIcon: {
     width: 42,
     height: 42,
@@ -1575,17 +1626,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 14,
   },
-
   visibilityContent: {
     flex: 1,
   },
-
   visibilityTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   visibilityText: {
     marginTop: 3,
     color: COLORS.textMuted,

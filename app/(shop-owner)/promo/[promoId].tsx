@@ -1,7 +1,14 @@
-
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  router,
+  useLocalSearchParams,
+} from 'expo-router';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -16,7 +23,6 @@ import {
 } from 'react-native';
 
 import ShopOwnerPromoForm, {
-  isValidPromoDateTime,
   validatePromoDiscount,
 } from '@/src/components/ShopOwnerPromoForm';
 import StyleHubModal from '@/src/components/StyleHubModal';
@@ -39,50 +45,64 @@ import type {
   ShopOwnerPromoDiscountType,
   ShopOwnerService,
 } from '@/src/types/shop-owner';
-
-/* ==========================================================
-   HELPERS
-   ========================================================== */
+import {
+  promoApiDateTimeToInput,
+  promoDateTimeInputToApi,
+} from '@/src/utils/date-time-input';
 
 function routeValue(
   value: string | string[] | undefined,
 ): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
+  return Array.isArray(value)
+    ? value[0]
+    : value;
 }
 
-function isoToManilaInput(value: string | null): string {
-  if (!value) return '';
+function isoToManilaInput(
+  value: string | null,
+): string {
+  if (!value) {
+    return '';
+  }
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) return '';
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
 
   try {
-    const formatter = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Manila',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-    });
+    const formatter = new Intl.DateTimeFormat(
+      'en-CA',
+      {
+        timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      },
+    );
 
     const parts = formatter.formatToParts(date);
 
     const get = (type: string) =>
-      parts.find((part) => part.type === type)?.value ?? '';
+      parts.find(
+        (part) => part.type === type,
+      )?.value ?? '';
 
-    return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}:${get('second')}`;
+    return (
+      `${get('year')}-${get('month')}-${get('day')} ` +
+      `${get('hour')}:${get('minute')}:${get('second')}`
+    );
   } catch {
-    return value.slice(0, 19).replace('T', ' ');
+    return value
+      .slice(0, 19)
+      .replace('T', ' ');
   }
 }
-
-/* ==========================================================
-   SHOP OWNER PROMOTION DETAILS
-   ========================================================== */
 
 export default function ShopOwnerPromoDetailScreen() {
   const params = useLocalSearchParams<{
@@ -92,165 +112,260 @@ export default function ShopOwnerPromoDetailScreen() {
 
   const { token } = useAuth();
 
-  const promoId = Number(routeValue(params.promoId));
-  const createdNow = routeValue(params.created) === '1';
+  const promoId = Number(
+    routeValue(params.promoId),
+  );
 
-  /* PROMOTION FORM */
+  const createdNow =
+    routeValue(params.created) === '1';
 
-  const [services, setServices] =
-    useState<ShopOwnerService[]>([]);
+  const [services, setServices] = useState<
+    ShopOwnerService[]
+  >([]);
 
-  const [serviceId, setServiceId] =
-    useState<number | null>(null);
+  const [serviceId, setServiceId] = useState<
+    number | null
+  >(null);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
 
   const [discountType, setDiscountType] =
-    useState<ShopOwnerPromoDiscountType>('percentage');
+    useState<ShopOwnerPromoDiscountType>(
+      'percentage',
+    );
 
-  const [discountValue, setDiscountValue] = useState('');
+  const [discountValue, setDiscountValue] =
+    useState('');
+
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
-  const [isActive, setIsActive] = useState(true);
 
-  /* LOADING AND STATUS */
+  const originalStartsAtRef = useRef('');
+  const originalEndsAtRef = useRef('');
+
+  const [isActive, setIsActive] = useState(true);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [errorMessage, setErrorMessage] = useState('');
-
-  const [successMessage, setSuccessMessage] = useState(
-    createdNow ? 'Promotion created successfully.' : '',
-  );
-
-  /* SHARED DELETE MODAL */
-
-  const [deleteModalVisible, setDeleteModalVisible] =
-    useState(false);
-
-  const [deleteModalError, setDeleteModalError] =
+  const [errorMessage, setErrorMessage] =
     useState('');
+
+  const [successMessage, setSuccessMessage] =
+    useState(
+      createdNow
+        ? 'Promotion created successfully.'
+        : '',
+    );
+
+  const [
+    deleteModalVisible,
+    setDeleteModalVisible,
+  ] = useState(false);
+
+  const [
+    deleteModalError,
+    setDeleteModalError,
+  ] = useState('');
 
   const deleteInFlightRef = useRef(false);
 
-  /* ========================================================
-     LOAD PROMOTION
-     ======================================================== */
+  const loadPromo = useCallback(
+    async (): Promise<void> => {
+      if (
+        !token ||
+        !Number.isInteger(promoId) ||
+        promoId < 1
+      ) {
+        setIsLoading(false);
+        setErrorMessage(
+          'The selected promotion is invalid.',
+        );
+        return;
+      }
 
-  const loadPromo = useCallback(async (): Promise<void> => {
-    if (!token || !Number.isInteger(promoId) || promoId < 1) {
-      setIsLoading(false);
-      setErrorMessage('The selected promotion is invalid.');
-      return;
-    }
+      setIsLoading(true);
+      setErrorMessage('');
 
-    setIsLoading(true);
-    setErrorMessage('');
-
-    try {
-      const [promoResponse, servicesResponse] =
-        await Promise.all([
-          getShopOwnerPromo(token, promoId),
+      try {
+        const [
+          promoResponse,
+          servicesResponse,
+        ] = await Promise.all([
+          getShopOwnerPromo(
+            token,
+            promoId,
+          ),
           getShopOwnerServices(token),
         ]);
 
-      const promo = promoResponse.data.promo;
+        const promo =
+          promoResponse.data.promo;
 
-      setServices(servicesResponse.data.services);
+        setServices(
+          servicesResponse.data.services,
+        );
 
-      setServiceId(
-        promo.scope === 'shop_wide'
-          ? null
-          : promo.service?.id ?? null,
-      );
+        setServiceId(
+          promo.scope === 'shop_wide'
+            ? null
+            : (promo.service?.id ?? null),
+        );
 
-      setTitle(promo.title);
-      setDescription(promo.description ?? '');
-      setDiscountType(promo.discount.type);
-      setDiscountValue(String(promo.discount.value));
-      setStartsAt(isoToManilaInput(promo.starts_at));
-      setEndsAt(isoToManilaInput(promo.ends_at));
-      setIsActive(promo.is_active);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof ApiError
-          ? error.message
-          : 'Unable to load the promotion.',
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [promoId, token]);
+        setTitle(promo.title);
+
+        setDescription(
+          promo.description ?? '',
+        );
+
+        setDiscountType(
+          promo.discount.type,
+        );
+
+        setDiscountValue(
+          String(promo.discount.value),
+        );
+
+        originalStartsAtRef.current =
+          isoToManilaInput(
+            promo.starts_at,
+          );
+
+        originalEndsAtRef.current =
+          isoToManilaInput(
+            promo.ends_at,
+          );
+
+        setStartsAt(
+          promoApiDateTimeToInput(
+            originalStartsAtRef.current,
+          ),
+        );
+
+        setEndsAt(
+          promoApiDateTimeToInput(
+            originalEndsAtRef.current,
+          ),
+        );
+
+        setIsActive(
+          promo.is_active,
+        );
+      } catch (error) {
+        setErrorMessage(
+          error instanceof ApiError
+            ? error.message
+            : 'Unable to load the promotion.',
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [promoId, token],
+  );
 
   useEffect(() => {
     void loadPromo();
   }, [loadPromo]);
-
-  /* ========================================================
-     CLEAR MESSAGES
-     ======================================================== */
 
   function clearMessages(): void {
     setErrorMessage('');
     setSuccessMessage('');
   }
 
-  /* ========================================================
-     SAVE PROMOTION
-     ======================================================== */
-
   async function handleSave(): Promise<void> {
-    if (!token || isSaving || isDeleting) return;
+    if (
+      !token ||
+      isSaving ||
+      isDeleting
+    ) {
+      return;
+    }
 
     clearMessages();
 
     const cleanTitle = title.trim();
-    const cleanDescription = description.trim();
+    const cleanDescription =
+      description.trim();
+
     const cleanStartsAt = startsAt.trim();
     const cleanEndsAt = endsAt.trim();
 
-    if (cleanTitle.length < 2 || cleanTitle.length > 150) {
+    const apiStartsAt =
+      promoDateTimeInputToApi(
+        cleanStartsAt,
+      );
+
+    const apiEndsAt =
+      promoDateTimeInputToApi(
+        cleanEndsAt,
+      );
+
+    if (
+      cleanTitle.length < 2 ||
+      cleanTitle.length > 150
+    ) {
       setErrorMessage(
         'Promotion title must contain between 2 and 150 characters.',
       );
       return;
     }
 
-    if (cleanDescription.length > 5000) {
+    if (
+      cleanDescription.length > 5000
+    ) {
       setErrorMessage(
         'Description may not exceed 5000 characters.',
       );
       return;
     }
 
-    const discountError = validatePromoDiscount(
-      discountType,
-      discountValue,
-    );
+    const discountError =
+      validatePromoDiscount(
+        discountType,
+        discountValue,
+      );
 
     if (discountError) {
       setErrorMessage(discountError);
       return;
     }
 
-    if (!isValidPromoDateTime(cleanStartsAt)) {
+    if (!apiStartsAt) {
       setErrorMessage(
-        'Start date must use YYYY-MM-DD HH:MM:SS and contain a valid date and time.',
+        'Start date and time must use MM/DD/YYYY h:mm AM/PM.',
       );
       return;
     }
 
-    if (!isValidPromoDateTime(cleanEndsAt)) {
+    if (!apiEndsAt) {
       setErrorMessage(
-        'End date must use YYYY-MM-DD HH:MM:SS and contain a valid date and time.',
+        'End date and time must use MM/DD/YYYY h:mm AM/PM.',
       );
       return;
     }
 
-    if (cleanEndsAt <= cleanStartsAt) {
+    const savedStartsAt =
+      cleanStartsAt ===
+      promoApiDateTimeToInput(
+        originalStartsAtRef.current,
+      )
+        ? originalStartsAtRef.current
+        : apiStartsAt;
+
+    const savedEndsAt =
+      cleanEndsAt ===
+      promoApiDateTimeToInput(
+        originalEndsAtRef.current,
+      )
+        ? originalEndsAtRef.current
+        : apiEndsAt;
+
+    if (
+      savedEndsAt <= savedStartsAt
+    ) {
       setErrorMessage(
         'Promotion end date must be later than its start date.',
       );
@@ -260,39 +375,79 @@ export default function ShopOwnerPromoDetailScreen() {
     setIsSaving(true);
 
     try {
-      const response = await updateShopOwnerPromo(
-        token,
-        promoId,
-        {
-          serviceId,
-          title: cleanTitle,
-          description: cleanDescription,
-          discountType,
-          discountValue,
-          startsAt: cleanStartsAt,
-          endsAt: cleanEndsAt,
-          isActive,
-        },
-      );
+      const response =
+        await updateShopOwnerPromo(
+          token,
+          promoId,
+          {
+            serviceId,
+            title: cleanTitle,
+            description:
+              cleanDescription,
+            discountType,
+            discountValue,
+            startsAt:
+              savedStartsAt,
+            endsAt:
+              savedEndsAt,
+            isActive,
+          },
+        );
 
-      const updated = response.data.promo;
+      const updated =
+        response.data.promo;
 
       setServiceId(
         updated.scope === 'shop_wide'
           ? null
-          : updated.service?.id ?? null,
+          : (updated.service?.id ?? null),
       );
 
       setTitle(updated.title);
-      setDescription(updated.description ?? '');
-      setDiscountType(updated.discount.type);
-      setDiscountValue(String(updated.discount.value));
-      setStartsAt(isoToManilaInput(updated.starts_at));
-      setEndsAt(isoToManilaInput(updated.ends_at));
-      setIsActive(updated.is_active);
+
+      setDescription(
+        updated.description ?? '',
+      );
+
+      setDiscountType(
+        updated.discount.type,
+      );
+
+      setDiscountValue(
+        String(
+          updated.discount.value,
+        ),
+      );
+
+      originalStartsAtRef.current =
+        isoToManilaInput(
+          updated.starts_at,
+        );
+
+      originalEndsAtRef.current =
+        isoToManilaInput(
+          updated.ends_at,
+        );
+
+      setStartsAt(
+        promoApiDateTimeToInput(
+          originalStartsAtRef.current,
+        ),
+      );
+
+      setEndsAt(
+        promoApiDateTimeToInput(
+          originalEndsAtRef.current,
+        ),
+      );
+
+      setIsActive(
+        updated.is_active,
+      );
 
       setSuccessMessage(
-        response.message ?? 'Promotion updated successfully.',
+        response.message ??
+          'Promotion updated successfully.',
       );
     } catch (error) {
       setErrorMessage(
@@ -304,10 +459,6 @@ export default function ShopOwnerPromoDetailScreen() {
       setIsSaving(false);
     }
   }
-
-  /* ========================================================
-     OPEN DELETE CONFIRMATION
-     ======================================================== */
 
   function confirmDelete(): void {
     if (
@@ -322,22 +473,17 @@ export default function ShopOwnerPromoDetailScreen() {
     setDeleteModalVisible(true);
   }
 
-  /* ========================================================
-     CLOSE DELETE CONFIRMATION
-     ======================================================== */
-
   function closeDeleteModal(): void {
-    if (isDeleting || deleteInFlightRef.current) {
+    if (
+      isDeleting ||
+      deleteInFlightRef.current
+    ) {
       return;
     }
 
     setDeleteModalError('');
     setDeleteModalVisible(false);
   }
-
-  /* ========================================================
-     DELETE PROMOTION
-     ======================================================== */
 
   async function performDelete(): Promise<void> {
     if (
@@ -354,17 +500,17 @@ export default function ShopOwnerPromoDetailScreen() {
     setDeleteModalError('');
 
     try {
-      await deleteShopOwnerPromo(token, promoId);
+      await deleteShopOwnerPromo(
+        token,
+        promoId,
+      );
 
       setDeleteModalVisible(false);
 
-      router.replace('/(shop-owner)/shop-owner/promos');
+      router.replace(
+        '/(shop-owner)/shop-owner/promos',
+      );
     } catch (error) {
-      /*
-       * Keep the confirmation open.
-       * Show the Laravel error inside the red modal.
-       */
-
       setDeleteModalError(
         error instanceof ApiError
           ? error.message
@@ -375,10 +521,6 @@ export default function ShopOwnerPromoDetailScreen() {
       setIsDeleting(false);
     }
   }
-
-  /* ========================================================
-     LOADING STATE
-     ======================================================== */
 
   if (isLoading) {
     return (
@@ -401,16 +543,13 @@ export default function ShopOwnerPromoDetailScreen() {
           </Text>
 
           <Text style={styles.loadingText}>
-            Getting the latest campaign details and schedule.
+            Getting the latest campaign details
+            and schedule.
           </Text>
         </View>
       </SafeAreaView>
     );
   }
-
-  /* ========================================================
-     PROMOTION UNAVAILABLE
-     ======================================================== */
 
   if (!title && errorMessage) {
     return (
@@ -420,12 +559,18 @@ export default function ShopOwnerPromoDetailScreen() {
           backgroundColor={COLORS.background}
         />
 
-        <View style={styles.unavailableContainer}>
+        <View
+          style={
+            styles.unavailableContainer
+          }
+        >
           <TouchableOpacity
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Go back"
-            onPress={() => router.back()}
+            onPress={() =>
+              router.back()
+            }
             style={styles.topIconButton}
           >
             <Ionicons
@@ -435,8 +580,16 @@ export default function ShopOwnerPromoDetailScreen() {
             />
           </TouchableOpacity>
 
-          <View style={styles.unavailableContent}>
-            <View style={styles.unavailableIcon}>
+          <View
+            style={
+              styles.unavailableContent
+            }
+          >
+            <View
+              style={
+                styles.unavailableIcon
+              }
+            >
               <Ionicons
                 name="pricetag-outline"
                 size={30}
@@ -444,11 +597,19 @@ export default function ShopOwnerPromoDetailScreen() {
               />
             </View>
 
-            <Text style={styles.unavailableTitle}>
+            <Text
+              style={
+                styles.unavailableTitle
+              }
+            >
               Promotion unavailable
             </Text>
 
-            <Text style={styles.unavailableText}>
+            <Text
+              style={
+                styles.unavailableText
+              }
+            >
               {errorMessage}
             </Text>
           </View>
@@ -457,11 +618,8 @@ export default function ShopOwnerPromoDetailScreen() {
     );
   }
 
-  const isBusy = isSaving || isDeleting;
-
-  /* ========================================================
-     MAIN SCREEN
-     ======================================================== */
+  const isBusy =
+    isSaving || isDeleting;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -473,7 +631,9 @@ export default function ShopOwnerPromoDetailScreen() {
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={
-          Platform.OS === 'ios' ? 'padding' : undefined
+          Platform.OS === 'ios'
+            ? 'padding'
+            : undefined
         }
       >
         <ScrollView
@@ -481,14 +641,14 @@ export default function ShopOwnerPromoDetailScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.container}
         >
-          {/* TOP NAVIGATION */}
-
           <View style={styles.topBar}>
             <TouchableOpacity
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel="Back to promotions"
-              onPress={() => router.back()}
+              onPress={() =>
+                router.back()
+              }
               style={styles.topIconButton}
             >
               <Ionicons
@@ -498,12 +658,24 @@ export default function ShopOwnerPromoDetailScreen() {
               />
             </TouchableOpacity>
 
-            <View style={styles.topBarTitleBlock}>
-              <Text style={styles.topBarTitle}>
+            <View
+              style={
+                styles.topBarTitleBlock
+              }
+            >
+              <Text
+                style={
+                  styles.topBarTitle
+                }
+              >
                 Promotion details
               </Text>
 
-              <Text style={styles.topBarCaption}>
+              <Text
+                style={
+                  styles.topBarCaption
+                }
+              >
                 Edit campaign settings
               </Text>
             </View>
@@ -513,7 +685,9 @@ export default function ShopOwnerPromoDetailScreen() {
               accessibilityRole="button"
               accessibilityLabel="Refresh promotion"
               disabled={isBusy}
-              onPress={() => void loadPromo()}
+              onPress={() =>
+                void loadPromo()
+              }
               style={styles.topIconButton}
             >
               <Ionicons
@@ -524,26 +698,23 @@ export default function ShopOwnerPromoDetailScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* PAGE HEADER */}
-
           <View style={styles.header}>
             <Text style={styles.eyebrow}>
               PROMOTION MANAGEMENT
             </Text>
 
             <Text style={styles.title}>
-              Keep the offer, schedule, and customer
-              visibility accurate
+              Keep the offer, schedule, and
+              customer visibility accurate
             </Text>
 
             <Text style={styles.subtitle}>
-              Update which customers are eligible,
-              the discount value, campaign dates,
-              and whether the promotion is enabled.
+              Update which customers are
+              eligible, the discount value,
+              campaign dates, and whether
+              the promotion is enabled.
             </Text>
           </View>
-
-          {/* SUCCESS MESSAGE */}
 
           {successMessage ? (
             <MessageBox
@@ -553,21 +724,21 @@ export default function ShopOwnerPromoDetailScreen() {
                   ? 'Promotion created'
                   : 'Changes saved'
               }
-              message={successMessage}
+              message={
+                successMessage
+              }
             />
           ) : null}
-
-          {/* ERROR MESSAGE */}
 
           {errorMessage ? (
             <MessageBox
               type="error"
               title="Promotion needs attention"
-              message={errorMessage}
+              message={
+                errorMessage
+              }
             />
           ) : null}
-
-          {/* EXISTING PROMOTION FORM */}
 
           <View style={styles.formWrap}>
             <ShopOwnerPromoForm
@@ -582,42 +753,48 @@ export default function ShopOwnerPromoDetailScreen() {
               endsAt={endsAt}
               isActive={isActive}
               disabled={isBusy}
+
               onServiceIdChange={(value) => {
                 setServiceId(value);
                 clearMessages();
               }}
+
               onTitleChange={(value) => {
                 setTitle(value);
                 clearMessages();
               }}
+
               onDescriptionChange={(value) => {
                 setDescription(value);
                 clearMessages();
               }}
+
               onDiscountTypeChange={(value) => {
                 setDiscountType(value);
                 clearMessages();
               }}
+
               onDiscountValueChange={(value) => {
                 setDiscountValue(value);
                 clearMessages();
               }}
+
               onStartsAtChange={(value) => {
                 setStartsAt(value);
                 clearMessages();
               }}
+
               onEndsAtChange={(value) => {
                 setEndsAt(value);
                 clearMessages();
               }}
+
               onActiveChange={(value) => {
                 setIsActive(value);
                 clearMessages();
               }}
             />
           </View>
-
-          {/* SAVE PROMOTION */}
 
           <View style={styles.saveCard}>
             <View style={styles.saveHeader}>
@@ -635,9 +812,10 @@ export default function ShopOwnerPromoDetailScreen() {
                 </Text>
 
                 <Text style={styles.saveText}>
-                  Updated settings will be used when
-                  StyleHub decides whether this promotion
-                  is visible to customers.
+                  Updated settings will be used
+                  when StyleHub decides whether
+                  this promotion is visible
+                  to customers.
                 </Text>
               </View>
             </View>
@@ -647,10 +825,13 @@ export default function ShopOwnerPromoDetailScreen() {
               disabled={isBusy}
               accessibilityRole="button"
               accessibilityLabel="Save promotion changes"
-              onPress={() => void handleSave()}
+              onPress={() =>
+                void handleSave()
+              }
               style={[
                 styles.primaryButton,
-                isBusy && styles.disabledButton,
+                isBusy &&
+                  styles.disabledButton,
               ]}
             >
               {isSaving ? (
@@ -666,15 +847,17 @@ export default function ShopOwnerPromoDetailScreen() {
                 />
               )}
 
-              <Text style={styles.primaryButtonText}>
+              <Text
+                style={
+                  styles.primaryButtonText
+                }
+              >
                 {isSaving
                   ? 'Saving changes...'
                   : 'Save changes'}
               </Text>
             </TouchableOpacity>
           </View>
-
-          {/* DELETE PROMOTION */}
 
           <View style={styles.dangerCard}>
             <View style={styles.dangerHeader}>
@@ -692,9 +875,10 @@ export default function ShopOwnerPromoDetailScreen() {
                 </Text>
 
                 <Text style={styles.dangerText}>
-                  Permanently remove this promotion.
-                  Disable it instead if you may want to
-                  reuse the campaign later.
+                  Permanently remove this
+                  promotion. Disable it instead
+                  if you may want to reuse the
+                  campaign later.
                 </Text>
               </View>
             </View>
@@ -704,10 +888,13 @@ export default function ShopOwnerPromoDetailScreen() {
               disabled={isBusy}
               accessibilityRole="button"
               accessibilityLabel="Delete promotion"
-              onPress={confirmDelete}
+              onPress={
+                confirmDelete
+              }
               style={[
                 styles.deleteButton,
-                isBusy && styles.disabledButton,
+                isBusy &&
+                  styles.disabledButton,
               ]}
             >
               {isDeleting ? (
@@ -723,7 +910,11 @@ export default function ShopOwnerPromoDetailScreen() {
                 />
               )}
 
-              <Text style={styles.deleteButtonText}>
+              <Text
+                style={
+                  styles.deleteButtonText
+                }
+              >
                 {isDeleting
                   ? 'Deleting promotion...'
                   : 'Delete promotion'}
@@ -732,10 +923,6 @@ export default function ShopOwnerPromoDetailScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-
-      {/* ==================================================
-          SHARED COMPACT DELETE CONFIRMATION
-          ================================================== */}
 
       <StyleHubModal
         visible={deleteModalVisible}
@@ -747,16 +934,24 @@ export default function ShopOwnerPromoDetailScreen() {
         dismissOnBackdrop={false}
         actions={[
           {
-            label: 'Keep promotion',
-            variant: 'secondary',
-            onPress: closeDeleteModal,
+            label:
+              'Keep promotion',
+            variant:
+              'secondary',
+            onPress:
+              closeDeleteModal,
           },
           {
-            label: 'Delete promotion',
-            variant: 'danger',
-            icon: 'trash-outline',
-            loading: isDeleting,
-            onPress: () => void performDelete(),
+            label:
+              'Delete promotion',
+            variant:
+              'danger',
+            icon:
+              'trash-outline',
+            loading:
+              isDeleting,
+            onPress: () =>
+              void performDelete(),
           },
         ]}
       >
@@ -768,7 +963,11 @@ export default function ShopOwnerPromoDetailScreen() {
               color={COLORS.danger}
             />
 
-            <Text style={styles.deleteModalErrorText}>
+            <Text
+              style={
+                styles.deleteModalErrorText
+              }
+            >
               {deleteModalError}
             </Text>
           </View>
@@ -777,10 +976,6 @@ export default function ShopOwnerPromoDetailScreen() {
     </SafeAreaView>
   );
 }
-
-/* ==========================================================
-   STATUS MESSAGE COMPONENT
-   ========================================================== */
 
 function MessageBox({
   type,
@@ -791,16 +986,18 @@ function MessageBox({
   title: string;
   message: string;
 }) {
-  const success = type === 'success';
+  const success =
+    type === 'success';
 
   return (
     <View
       style={[
         styles.messageBox,
         {
-          backgroundColor: success
-            ? COLORS.successSoft
-            : COLORS.dangerSoft,
+          backgroundColor:
+            success
+              ? COLORS.successSoft
+              : COLORS.dangerSoft,
         },
       ]}
     >
@@ -825,9 +1022,10 @@ function MessageBox({
           style={[
             styles.messageTitle,
             {
-              color: success
-                ? COLORS.success
-                : COLORS.danger,
+              color:
+                success
+                  ? COLORS.success
+                  : COLORS.danger,
             },
           ]}
         >
@@ -841,10 +1039,6 @@ function MessageBox({
     </View>
   );
 }
-
-/* ==========================================================
-   COMPLETE SCREEN STYLES
-   ========================================================== */
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -1156,8 +1350,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: 'center',
   },
-
-  /* INLINE LARAVEL ERROR IN THE SHARED MODAL */
 
   deleteModalError: {
     width: '100%',

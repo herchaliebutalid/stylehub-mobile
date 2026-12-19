@@ -28,6 +28,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import CustomerStaffList from '@/src/components/CustomerStaffList';
 import CustomerBookingDatePicker from '@/src/components/CustomerBookingDatePicker';
 import CustomerTimeSlotPicker from '@/src/components/CustomerTimeSlotPicker';
 import { COLORS } from '@/src/constants/colors';
@@ -140,6 +141,7 @@ export default function CustomerBookingScreen() {
   const [selectedStartsAt, setSelectedStartsAt] =
     useState<string | null>(null);
 
+  const [selectedStaffId, setSelectedStaffId] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
 
   const [isLoadingShop, setIsLoadingShop] =
@@ -196,6 +198,12 @@ export default function CustomerBookingScreen() {
         (slot) => slot.starts_at === selectedStartsAt,
       ),
     [availableSlots, selectedStartsAt],
+  );
+
+  const selectedStaff = shop?.staff?.find(
+    (member) => member.id === selectedStaffId && member.is_active &&
+      selectedServiceId !== null && member.service_ids.includes(selectedServiceId) &&
+      selectedSlot?.available_staff_ids?.includes(member.id),
   );
 
   /* KEEP THE LATEST SELECTION FOR RETURN NAVIGATION */
@@ -395,6 +403,7 @@ export default function CustomerBookingScreen() {
     dateRequestSequence.current += 1;
     slotRequestSequence.current += 1;
 
+    setSelectedStaffId(null);
     setAvailableDates([]);
     setSelectedDate(null);
     setAvailableSlots([]);
@@ -459,6 +468,7 @@ export default function CustomerBookingScreen() {
 
   function handleServiceSelect(serviceId: number): void {
     setErrorMessage('');
+    setSelectedStaffId(null);
     setSelectedServiceId(serviceId);
   }
 
@@ -472,6 +482,7 @@ export default function CustomerBookingScreen() {
     }
 
     setErrorMessage('');
+    setSelectedStaffId(null);
     setSelectedDate(date.date);
     setAvailableSlots([]);
     setSelectedStartsAt(null);
@@ -488,6 +499,7 @@ export default function CustomerBookingScreen() {
     slot: CustomerAvailableSlot,
   ): void {
     setErrorMessage('');
+    setSelectedStaffId(null);
     setSelectedStartsAt(slot.starts_at);
   }
 
@@ -531,6 +543,11 @@ export default function CustomerBookingScreen() {
       return;
     }
 
+    if (!selectedStaff) {
+      setErrorMessage('Please select an available staff member.');
+      return;
+    }
+
     const cleanNotes = notes.trim();
 
     if (cleanNotes.length > MAX_NOTES_LENGTH) {
@@ -545,6 +562,7 @@ export default function CustomerBookingScreen() {
       params: {
         shopId: String(shop.id),
         serviceId: String(selectedService.id),
+        staffId: String(selectedStaff.id),
         appointmentDate: selectedDate,
         startsAt: selectedSlot.starts_at,
         notes: cleanNotes,
@@ -558,7 +576,8 @@ export default function CustomerBookingScreen() {
     !shop?.availability.accepts_appointments ||
     !selectedService ||
     !selectedDate ||
-    !selectedSlot;
+    !selectedSlot ||
+    !selectedStaff;
 
   /* LOADING SCREEN */
 
@@ -821,6 +840,14 @@ export default function CustomerBookingScreen() {
                 label="Time"
                 complete={Boolean(selectedSlot)}
               />
+
+              <View style={styles.progressLine} />
+
+              <ProgressItem
+                number="4"
+                label="Staff"
+                complete={Boolean(selectedStaff)}
+              />
             </View>
           </View>
 
@@ -1023,6 +1050,21 @@ export default function CustomerBookingScreen() {
             onSelect={handleSlotSelect}
           />
 
+          <SectionHeading
+            step="4"
+            title="Select your staff"
+            subtitle="Choose a staff member available for your selected service and time."
+          />
+
+          <CustomerStaffList
+            staff={shop.staff ?? []}
+            serviceId={selectedServiceId}
+            availableStaffIds={selectedSlot?.available_staff_ids ?? []}
+            timeSelected={Boolean(selectedSlot) && !isLoadingSlots}
+            selectedId={selectedStaff?.id ?? null}
+            onSelect={setSelectedStaffId}
+          />
+
           {/* OPTIONAL BOOKING NOTE */}
 
           <SectionHeading
@@ -1085,6 +1127,14 @@ export default function CustomerBookingScreen() {
               value={
                 selectedService?.name ?? 'Not selected'
               }
+            />
+
+            <SelectionDivider />
+
+            <SelectionRow
+              icon="person-outline"
+              label="Staff"
+              value={selectedStaff?.name ?? 'Not selected'}
             />
 
             <SelectionDivider />
@@ -1519,7 +1569,7 @@ const styles = StyleSheet.create({
   },
 
   progressItem: {
-    width: 60,
+    width: 50,
     alignItems: 'center',
   },
 

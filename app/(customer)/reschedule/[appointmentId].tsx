@@ -1,4 +1,3 @@
-
 import { Ionicons } from '@expo/vector-icons';
 import {
   router,
@@ -38,6 +37,10 @@ import {
   getCustomerAppointment,
 } from '@/src/services/customer-api';
 import type { CustomerAppointment } from '@/src/types/customer';
+import {
+  dateInputToIso,
+  time12InputTo24,
+} from '@/src/utils/date-time-input';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -46,10 +49,6 @@ type RescheduleModal =
   | 'cancel'
   | 'cancelSuccess'
   | null;
-
-/* ==========================================================
-   HELPERS
-   ========================================================== */
 
 function getRouteValue(
   value: string | string[] | undefined,
@@ -149,20 +148,19 @@ function requestedSchedulePreview(
   const cleanDate = requestedDate.trim();
   const cleanTime = requestedStartsAt.trim();
 
-  return {
-    date: /^\d{4}-\d{2}-\d{2}$/.test(cleanDate)
-      ? formatDate(cleanDate)
-      : 'Enter YYYY-MM-DD',
+  const isoDate = dateInputToIso(cleanDate);
+  const time24 = time12InputTo24(cleanTime);
 
-    time: /^\d{2}:\d{2}$/.test(cleanTime)
-      ? formatTime(cleanTime)
-      : 'Enter HH:MM',
+  return {
+    date: isoDate
+      ? formatDate(isoDate)
+      : 'Enter MM/DD/YYYY',
+
+    time: time24
+      ? formatTime(time24)
+      : 'Enter h:mm AM/PM',
   };
 }
-
-/* ==========================================================
-   CUSTOMER RESCHEDULE SCREEN
-   ========================================================== */
 
 export default function CustomerRescheduleScreen() {
   const params = useLocalSearchParams<{
@@ -175,31 +173,22 @@ export default function CustomerRescheduleScreen() {
     getRouteValue(params.appointmentId),
   );
 
-  /* Appointment data */
-
   const [appointment, setAppointment] =
     useState<CustomerAppointment | null>(null);
-
-  /* Reschedule request form */
 
   const [requestedDate, setRequestedDate] = useState('');
   const [requestedStartsAt, setRequestedStartsAt] =
     useState('');
   const [reason, setReason] = useState('');
 
-  /* Loading and errors */
-
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
 
-  /* Shared modal */
+  const [errorMessage, setErrorMessage] = useState('');
 
   const [activeModal, setActiveModal] =
     useState<RescheduleModal>(null);
-
-  /* Reschedule request success */
 
   const [successMessage, setSuccessMessage] = useState(
     'Your reschedule request was submitted successfully.',
@@ -207,8 +196,6 @@ export default function CustomerRescheduleScreen() {
 
   const [submittedRequestId, setSubmittedRequestId] =
     useState<number | null>(null);
-
-  /* Cancellation */
 
   const [cancellationReason, setCancellationReason] =
     useState('');
@@ -221,12 +208,8 @@ export default function CustomerRescheduleScreen() {
       'Your appointment was cancelled successfully.',
     );
 
-  /* ========================================================
-     LOAD APPOINTMENT
-     ======================================================== */
-
-  const loadAppointment = useCallback(
-    async (): Promise<void> => {
+  const loadAppointment =
+    useCallback(async (): Promise<void> => {
       if (
         !token ||
         !Number.isInteger(appointmentId) ||
@@ -258,9 +241,7 @@ export default function CustomerRescheduleScreen() {
       } finally {
         setIsLoading(false);
       }
-    },
-    [appointmentId, token],
-  );
+    }, [appointmentId, token]);
 
   useFocusEffect(
     useCallback(() => {
@@ -269,18 +250,12 @@ export default function CustomerRescheduleScreen() {
     }, [loadAppointment]),
   );
 
-  /* ========================================================
-     BOOKING STATE
-     ======================================================== */
-
   const canRequest =
     appointment?.status === 'pending' ||
     appointment?.status === 'confirmed';
 
   const appointmentStatus = appointment
-    ? appointmentStatusPresentation(
-        appointment.status,
-      )
+    ? appointmentStatusPresentation(appointment.status)
     : null;
 
   const preview = useMemo(
@@ -298,20 +273,12 @@ export default function CustomerRescheduleScreen() {
       reason.trim(),
   );
 
-  /* ========================================================
-     RESET RESCHEDULE FORM
-     ======================================================== */
-
   function resetForm(): void {
     setRequestedDate('');
     setRequestedStartsAt('');
     setReason('');
     setErrorMessage('');
   }
-
-  /* ========================================================
-     SUBMIT RESCHEDULE REQUEST
-     ======================================================== */
 
   async function handleSubmit(): Promise<void> {
     if (
@@ -325,29 +292,22 @@ export default function CustomerRescheduleScreen() {
 
     setErrorMessage('');
 
-    const cleanRequestedDate = requestedDate.trim();
+    const cleanRequestedDate =
+      dateInputToIso(requestedDate);
 
-    if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(
-        cleanRequestedDate,
-      )
-    ) {
+    if (!cleanRequestedDate) {
       setErrorMessage(
-        'Enter the requested date as YYYY-MM-DD.',
+        'Enter a valid requested date as MM/DD/YYYY.',
       );
       return;
     }
 
     const cleanRequestedStartsAt =
-      requestedStartsAt.trim();
+      time12InputTo24(requestedStartsAt);
 
-    if (
-      !/^\d{2}:\d{2}$/.test(
-        cleanRequestedStartsAt,
-      )
-    ) {
+    if (!cleanRequestedStartsAt) {
       setErrorMessage(
-        'Enter the requested start time as HH:MM.',
+        'Enter the requested start time as h:mm AM/PM (example: 2:30 PM).',
       );
       return;
     }
@@ -370,8 +330,7 @@ export default function CustomerRescheduleScreen() {
           appointment.id,
           {
             requestedDate: cleanRequestedDate,
-            requestedStartsAt:
-              cleanRequestedStartsAt,
+            requestedStartsAt: cleanRequestedStartsAt,
             reason: cleanReason,
           },
         );
@@ -386,9 +345,6 @@ export default function CustomerRescheduleScreen() {
       );
 
       resetForm();
-
-      /* Open green shared success modal */
-
       setActiveModal('requestSuccess');
     } catch (error) {
       setErrorMessage(
@@ -400,10 +356,6 @@ export default function CustomerRescheduleScreen() {
       setIsSubmitting(false);
     }
   }
-
-  /* ========================================================
-     SUCCESS NAVIGATION
-     ======================================================== */
 
   function handleViewRequest(): void {
     if (!submittedRequestId) {
@@ -433,10 +385,6 @@ export default function CustomerRescheduleScreen() {
     });
   }
 
-  /* ========================================================
-     OPEN CANCELLATION MODAL
-     ======================================================== */
-
   function openCancelModal(): void {
     if (
       !appointment ||
@@ -450,13 +398,8 @@ export default function CustomerRescheduleScreen() {
     setErrorMessage('');
     setCancellationReason('');
     setCancelModalError('');
-
     setActiveModal('cancel');
   }
-
-  /* ========================================================
-     CLOSE CANCELLATION MODAL
-     ======================================================== */
 
   function closeCancelModal(): void {
     if (isCancelling) {
@@ -468,21 +411,12 @@ export default function CustomerRescheduleScreen() {
     setCancelModalError('');
   }
 
-  /* ========================================================
-     CANCEL APPOINTMENT
-     ======================================================== */
-
   async function handleCancelAppointment(): Promise<void> {
-    if (
-      !token ||
-      !appointment ||
-      isCancelling
-    ) {
+    if (!token || !appointment || isCancelling) {
       return;
     }
 
-    const cleanReason =
-      cancellationReason.trim();
+    const cleanReason = cancellationReason.trim();
 
     if (cleanReason.length < 5) {
       setCancelModalError(
@@ -502,12 +436,11 @@ export default function CustomerRescheduleScreen() {
     setCancelModalError('');
 
     try {
-      const response =
-        await cancelCustomerAppointment(
-          token,
-          appointment.id,
-          cleanReason,
-        );
+      const response = await cancelCustomerAppointment(
+        token,
+        appointment.id,
+        cleanReason,
+      );
 
       setAppointment(response.data.appointment);
       setCancellationReason('');
@@ -517,12 +450,8 @@ export default function CustomerRescheduleScreen() {
           'Your appointment was cancelled successfully.',
       );
 
-      /* Red confirmation becomes green success */
-
       setActiveModal('cancelSuccess');
     } catch (error) {
-      /* Keep Laravel errors inside the modal */
-
       setCancelModalError(
         error instanceof ApiError
           ? error.message
@@ -533,10 +462,6 @@ export default function CustomerRescheduleScreen() {
     }
   }
 
-  /* ========================================================
-     VIEW BOOKINGS
-     ======================================================== */
-
   function handleViewBookings(): void {
     setActiveModal(null);
 
@@ -544,10 +469,6 @@ export default function CustomerRescheduleScreen() {
       '/(customer)/customer/appointments',
     );
   }
-
-  /* ========================================================
-     HANDLE ANDROID BACK BUTTON
-     ======================================================== */
 
   function handleModalClose(): void {
     if (isCancelling) {
@@ -562,10 +483,6 @@ export default function CustomerRescheduleScreen() {
       closeCancelModal();
     }
   }
-
-  /* ========================================================
-     LOADING SCREEN
-     ======================================================== */
 
   if (isLoading && !appointment) {
     return (
@@ -589,17 +506,13 @@ export default function CustomerRescheduleScreen() {
           </Text>
 
           <Text style={styles.loadingText}>
-            Getting the latest appointment
-            schedule and status.
+            Getting the latest appointment schedule
+            and status.
           </Text>
         </View>
       </SafeAreaView>
     );
   }
-
-  /* ========================================================
-     APPOINTMENT UNAVAILABLE
-     ======================================================== */
 
   if (!appointment) {
     return (
@@ -648,10 +561,6 @@ export default function CustomerRescheduleScreen() {
     );
   }
 
-  /* ========================================================
-     MAIN SCREEN
-     ======================================================== */
-
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar
@@ -663,9 +572,7 @@ export default function CustomerRescheduleScreen() {
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={
-          Platform.OS === 'ios'
-            ? 'padding'
-            : undefined
+          Platform.OS === 'ios' ? 'padding' : undefined
         }
       >
         <ScrollView
@@ -673,16 +580,12 @@ export default function CustomerRescheduleScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.container}
         >
-          {/* TOP NAVIGATION */}
-
           <View style={styles.topBar}>
             <TouchableOpacity
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel="Go back"
-              disabled={
-                isSubmitting || isCancelling
-              }
+              disabled={isSubmitting || isCancelling}
               onPress={() => router.back()}
               style={styles.topIconButton}
             >
@@ -707,9 +610,7 @@ export default function CustomerRescheduleScreen() {
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel="Open reschedule requests"
-              disabled={
-                isSubmitting || isCancelling
-              }
+              disabled={isSubmitting || isCancelling}
               onPress={() =>
                 router.push(
                   '/(customer)/reschedule-requests',
@@ -724,8 +625,6 @@ export default function CustomerRescheduleScreen() {
               />
             </TouchableOpacity>
           </View>
-
-          {/* PAGE HEADER */}
 
           <View style={styles.header}>
             <Text style={styles.eyebrow}>
@@ -747,16 +646,12 @@ export default function CustomerRescheduleScreen() {
             </Text>
           </View>
 
-          {/* ERROR MESSAGE */}
-
           {errorMessage ? (
             <MessageBox
               title="Request needs attention"
               message={errorMessage}
             />
           ) : null}
-
-          {/* CURRENT BOOKING */}
 
           <View style={styles.currentCard}>
             <View style={styles.currentTopRow}>
@@ -793,8 +688,7 @@ export default function CustomerRescheduleScreen() {
                     style={[
                       styles.currentStatusText,
                       {
-                        color:
-                          appointmentStatus.color,
+                        color: appointmentStatus.color,
                       },
                     ]}
                   >
@@ -809,8 +703,7 @@ export default function CustomerRescheduleScreen() {
             </Text>
 
             <Text style={styles.currentShop}>
-              {appointment.shop?.name ??
-                'StyleHub Shop'}
+              {appointment.shop?.name ?? 'StyleHub Shop'}
             </Text>
 
             <View style={styles.currentDetails}>
@@ -833,8 +726,6 @@ export default function CustomerRescheduleScreen() {
               />
             </View>
           </View>
-
-          {/* RESCHEDULE AVAILABILITY */}
 
           {!canRequest ? (
             <View style={styles.warningCard}>
@@ -862,20 +753,16 @@ export default function CustomerRescheduleScreen() {
             </View>
           ) : null}
 
-          {/* REQUESTED SCHEDULE */}
-
           <SectionHeading
             title="Requested schedule"
             subtitle="Enter the date and start time you want the Shop Owner to review."
           />
 
           <View style={styles.formCard}>
-            {/* REQUESTED DATE */}
-
             <FieldHeader
               icon="calendar-outline"
               title="Requested date"
-              description="Use the exact YYYY-MM-DD format expected by the existing API."
+              description="Use MM/DD/YYYY, for example 11/25/2026."
             />
 
             <TextInput
@@ -887,10 +774,8 @@ export default function CustomerRescheduleScreen() {
                 !isCancelling
               }
               maxLength={10}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={
-                COLORS.textLight
-              }
+              placeholder="MM/DD/YYYY"
+              placeholderTextColor={COLORS.textLight}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="numbers-and-punctuation"
@@ -900,12 +785,10 @@ export default function CustomerRescheduleScreen() {
 
             <View style={styles.formDivider} />
 
-            {/* REQUESTED TIME */}
-
             <FieldHeader
               icon="time-outline"
               title="Requested start time"
-              description="Use 24-hour HH:MM format, such as 14:30 for 2:30 PM."
+              description="Use a 12-hour clock with AM or PM, for example 2:30 PM."
             />
 
             <TextInput
@@ -916,21 +799,17 @@ export default function CustomerRescheduleScreen() {
                 !isSubmitting &&
                 !isCancelling
               }
-              maxLength={5}
-              placeholder="HH:MM"
-              placeholderTextColor={
-                COLORS.textLight
-              }
+              maxLength={8}
+              placeholder="h:mm AM/PM"
+              placeholderTextColor={COLORS.textLight}
               autoCapitalize="none"
               autoCorrect={false}
-              keyboardType="numbers-and-punctuation"
+              keyboardType="default"
               selectionColor={COLORS.navy}
               style={styles.input}
             />
 
             <View style={styles.formDivider} />
-
-            {/* OPTIONAL REASON */}
 
             <FieldHeader
               icon="chatbubble-ellipses-outline"
@@ -950,9 +829,7 @@ export default function CustomerRescheduleScreen() {
               multiline
               textAlignVertical="top"
               placeholder="Example: I have a class at the original time and would prefer a later appointment."
-              placeholderTextColor={
-                COLORS.textLight
-              }
+              placeholderTextColor={COLORS.textLight}
               selectionColor={COLORS.navy}
               style={[
                 styles.input,
@@ -964,8 +841,6 @@ export default function CustomerRescheduleScreen() {
               {reason.length}/1000
             </Text>
           </View>
-
-          {/* REQUEST PREVIEW */}
 
           <SectionHeading
             title="Request preview"
@@ -1000,8 +875,6 @@ export default function CustomerRescheduleScreen() {
             />
           </View>
 
-          {/* PENDING NOTICE */}
-
           <View style={styles.pendingNotice}>
             <View style={styles.pendingNoticeIcon}>
               <Ionicons
@@ -1026,8 +899,6 @@ export default function CustomerRescheduleScreen() {
             </View>
           </View>
 
-          {/* SUBMIT REQUEST */}
-
           <TouchableOpacity
             activeOpacity={0.84}
             disabled={
@@ -1040,11 +911,10 @@ export default function CustomerRescheduleScreen() {
             onPress={() => void handleSubmit()}
             style={[
               styles.primaryButton,
-              (
-                !canRequest ||
+              (!canRequest ||
                 isSubmitting ||
-                isCancelling
-              ) && styles.disabledButton,
+                isCancelling) &&
+                styles.disabledButton,
             ]}
           >
             {isSubmitting ? (
@@ -1067,14 +937,11 @@ export default function CustomerRescheduleScreen() {
             </Text>
           </TouchableOpacity>
 
-          {/* CLEAR FORM */}
-
           {hasDraft && canRequest ? (
             <TouchableOpacity
               activeOpacity={0.76}
               disabled={
-                isSubmitting ||
-                isCancelling
+                isSubmitting || isCancelling
               }
               onPress={resetForm}
               style={styles.resetButton}
@@ -1090,8 +957,6 @@ export default function CustomerRescheduleScreen() {
               </Text>
             </TouchableOpacity>
           ) : null}
-
-          {/* CANCEL APPOINTMENT OPTION */}
 
           {canRequest ? (
             <View style={styles.cancelCard}>
@@ -1122,8 +987,7 @@ export default function CustomerRescheduleScreen() {
               <TouchableOpacity
                 activeOpacity={0.82}
                 disabled={
-                  isSubmitting ||
-                  isCancelling
+                  isSubmitting || isCancelling
                 }
                 onPress={openCancelModal}
                 style={
@@ -1137,9 +1001,7 @@ export default function CustomerRescheduleScreen() {
                 />
 
                 <Text
-                  style={
-                    styles.cancelAppointmentText
-                  }
+                  style={styles.cancelAppointmentText}
                 >
                   Cancel appointment
                 </Text>
@@ -1148,10 +1010,6 @@ export default function CustomerRescheduleScreen() {
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
-
-      {/* ==================================================
-          SHARED STYLEHUB MODAL
-          ================================================== */}
 
       <StyleHubModal
         visible={activeModal !== null}
@@ -1228,8 +1086,6 @@ export default function CustomerRescheduleScreen() {
                 : []
         }
       >
-        {/* RESCHEDULE SUCCESS NOTICE */}
-
         {activeModal === 'requestSuccess' ? (
           <View style={styles.modalNotice}>
             <Ionicons
@@ -1245,8 +1101,6 @@ export default function CustomerRescheduleScreen() {
             </Text>
           </View>
         ) : null}
-
-        {/* CANCEL APPOINTMENT FORM */}
 
         {activeModal === 'cancel' ? (
           <View style={styles.cancelModalContent}>
@@ -1271,9 +1125,7 @@ export default function CustomerRescheduleScreen() {
               multiline
               textAlignVertical="top"
               placeholder="Why do you need to cancel?"
-              placeholderTextColor={
-                COLORS.textLight
-              }
+              placeholderTextColor={COLORS.textLight}
               selectionColor={COLORS.navy}
               accessibilityLabel="Cancellation reason"
               style={[
@@ -1294,8 +1146,6 @@ export default function CustomerRescheduleScreen() {
               </Text>
             </View>
 
-            {/* LARAVEL ERROR INSIDE MODAL */}
-
             {cancelModalError ? (
               <View style={styles.modalErrorBox}>
                 <Ionicons
@@ -1315,10 +1165,6 @@ export default function CustomerRescheduleScreen() {
     </SafeAreaView>
   );
 }
-
-/* ==========================================================
-   REUSABLE SCREEN COMPONENTS
-   ========================================================== */
 
 function SectionHeading({
   title,
@@ -1461,20 +1307,14 @@ function MessageBox({
   );
 }
 
-/* ==========================================================
-   COMPLETE SCREEN STYLES
-   ========================================================== */
-
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
-
   flex: {
     flex: 1,
   },
-
   container: {
     width: '100%',
     maxWidth: LAYOUT.contentMaxWidth,
@@ -1483,15 +1323,11 @@ const styles = StyleSheet.create({
     paddingTop: 40,
     paddingBottom: 48,
   },
-
-  /* TOP BAR */
-
   topBar: {
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
   },
-
   topIconButton: {
     width: LAYOUT.iconButtonSize,
     height: LAYOUT.iconButtonSize,
@@ -1499,39 +1335,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: RADII.pill,
   },
-
   topBarTitleBlock: {
     flex: 1,
     marginHorizontal: 6,
   },
-
   topBarTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
     textAlign: 'center',
   },
-
   topBarCaption: {
     marginTop: 1,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     textAlign: 'center',
   },
-
-  /* HEADER */
-
   header: {
     marginTop: SPACING.lg,
   },
-
   eyebrow: {
     color: COLORS.accent,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
     letterSpacing: 1.2,
   },
-
   title: {
     maxWidth: 590,
     marginTop: 5,
@@ -1541,7 +1369,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.6,
   },
-
   subtitle: {
     maxWidth: 620,
     marginTop: 8,
@@ -1549,9 +1376,6 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.body,
     lineHeight: 21,
   },
-
-  /* ERROR BOX */
-
   errorBox: {
     marginTop: SPACING.lg,
     flexDirection: 'row',
@@ -1561,7 +1385,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.dangerSoft,
   },
-
   errorIcon: {
     width: 31,
     height: 31,
@@ -1570,26 +1393,20 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: COLORS.surface,
   },
-
   errorCopy: {
     flex: 1,
   },
-
   errorTitle: {
     color: COLORS.danger,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   errorText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
-  /* CURRENT APPOINTMENT */
-
   currentCard: {
     marginTop: SPACING.xl,
     padding: 18,
@@ -1597,14 +1414,12 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
     ...SHADOWS.card,
   },
-
   currentTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
   },
-
   currentIcon: {
     width: 48,
     height: 48,
@@ -1613,7 +1428,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: COLORS.navyMuted,
   },
-
   currentStatusBadge: {
     minHeight: 31,
     flexDirection: 'row',
@@ -1622,12 +1436,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: RADII.pill,
   },
-
   currentStatusText: {
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
   currentService: {
     marginTop: 16,
     color: COLORS.white,
@@ -1636,14 +1448,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.5,
   },
-
   currentShop: {
     marginTop: 4,
     color: '#D4DAE1',
     fontSize: TYPOGRAPHY.caption,
     fontWeight: '600',
   },
-
   currentDetails: {
     marginTop: 16,
     paddingTop: 14,
@@ -1652,18 +1462,15 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.navyMuted,
   },
-
   scheduleSummary: {
     flex: 1,
     minWidth: 0,
   },
-
   scheduleSummaryLabel: {
     color: '#AEB8C5',
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '600',
   },
-
   scheduleSummaryValue: {
     marginTop: 3,
     color: COLORS.white,
@@ -1671,15 +1478,11 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: '800',
   },
-
   currentDivider: {
     width: 1,
     marginHorizontal: 12,
     backgroundColor: COLORS.navyMuted,
   },
-
-  /* AVAILABILITY NOTICE */
-
   warningCard: {
     marginTop: 12,
     flexDirection: 'row',
@@ -1689,7 +1492,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     backgroundColor: COLORS.warningSoft,
   },
-
   warningIcon: {
     width: 38,
     height: 38,
@@ -1698,47 +1500,36 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: COLORS.surface,
   },
-
   warningCopy: {
     flex: 1,
   },
-
   warningTitle: {
     color: COLORS.warning,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   warningText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
-  /* SECTION HEADINGS */
-
   sectionHeading: {
     marginTop: SPACING.xxl,
     marginBottom: 12,
   },
-
   sectionTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.section,
     fontWeight: '800',
     letterSpacing: -0.3,
   },
-
   sectionSubtitle: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 17,
   },
-
-  /* REQUEST FORM */
-
   formCard: {
     padding: 16,
     borderWidth: 1,
@@ -1747,13 +1538,11 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     ...SHADOWS.card,
   },
-
   fieldHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
   },
-
   fieldIcon: {
     width: 38,
     height: 38,
@@ -1762,24 +1551,20 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: COLORS.accentSoft,
   },
-
   fieldCopy: {
     flex: 1,
   },
-
   fieldTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   fieldDescription: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
-
   input: {
     minHeight: 50,
     marginTop: 11,
@@ -1791,29 +1576,23 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     fontSize: TYPOGRAPHY.body,
   },
-
   reasonInput: {
     minHeight: 118,
     paddingTop: 12,
     paddingBottom: 12,
     lineHeight: 20,
   },
-
   counterText: {
     marginTop: 6,
     color: COLORS.textLight,
     fontSize: 9,
     textAlign: 'right',
   },
-
   formDivider: {
     height: 1,
     marginVertical: 19,
     backgroundColor: COLORS.border,
   },
-
-  /* REQUEST PREVIEW */
-
   previewCard: {
     overflow: 'hidden',
     borderWidth: 1,
@@ -1821,7 +1600,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xl,
     backgroundColor: COLORS.surface,
   },
-
   previewRow: {
     minHeight: 68,
     flexDirection: 'row',
@@ -1830,7 +1608,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 11,
   },
-
   previewIcon: {
     width: 38,
     height: 38,
@@ -1839,17 +1616,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: COLORS.accentSoft,
   },
-
   previewCopy: {
     flex: 1,
   },
-
   previewLabel: {
     color: COLORS.textLight,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '600',
   },
-
   previewValue: {
     marginTop: 3,
     color: COLORS.text,
@@ -1857,15 +1631,11 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: '800',
   },
-
   previewDivider: {
     height: 1,
     marginLeft: 63,
     backgroundColor: COLORS.border,
   },
-
-  /* PENDING APPROVAL NOTICE */
-
   pendingNotice: {
     marginTop: 12,
     flexDirection: 'row',
@@ -1875,7 +1645,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     backgroundColor: COLORS.violetSoft,
   },
-
   pendingNoticeIcon: {
     width: 40,
     height: 40,
@@ -1884,26 +1653,20 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.surface,
   },
-
   pendingNoticeCopy: {
     flex: 1,
   },
-
   pendingNoticeTitle: {
     color: COLORS.violet,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   pendingNoticeText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
-  /* SUBMIT BUTTON */
-
   primaryButton: {
     minHeight: LAYOUT.buttonHeight,
     marginTop: 14,
@@ -1915,15 +1678,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.primary,
   },
-
   primaryButtonText: {
     color: COLORS.white,
     fontSize: TYPOGRAPHY.body,
     fontWeight: '800',
   },
-
-  /* CLEAR FORM */
-
   resetButton: {
     minHeight: LAYOUT.compactButtonHeight,
     marginTop: 8,
@@ -1936,15 +1695,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surface,
   },
-
   resetButtonText: {
     color: COLORS.navy,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
-  /* CANCEL OPTION */
-
   cancelCard: {
     marginTop: SPACING.xxl,
     padding: 15,
@@ -1953,13 +1708,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xl,
     backgroundColor: COLORS.surface,
   },
-
   cancelCardHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
   },
-
   cancelCardIcon: {
     width: 40,
     height: 40,
@@ -1968,24 +1721,20 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.dangerSoft,
   },
-
   cancelCardCopy: {
     flex: 1,
   },
-
   cancelCardTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   cancelCardText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
   cancelAppointmentButton: {
     minHeight: LAYOUT.compactButtonHeight,
     marginTop: 13,
@@ -1998,15 +1747,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.dangerSoft,
   },
-
   cancelAppointmentText: {
     color: COLORS.danger,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
-  /* SHARED MODAL CUSTOM CONTENT */
-
   modalNotice: {
     width: '100%',
     flexDirection: 'row',
@@ -2016,29 +1761,24 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.violetSoft,
   },
-
   modalNoticeText: {
     flex: 1,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
-
   cancelModalContent: {
     width: '100%',
   },
-
   modalLabel: {
     marginBottom: 8,
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   requiredMark: {
     color: COLORS.danger,
   },
-
   cancelReasonInput: {
     minHeight: 110,
     paddingHorizontal: 12,
@@ -2052,11 +1792,9 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.body,
     lineHeight: 20,
   },
-
   cancelReasonInvalid: {
     borderColor: COLORS.danger,
   },
-
   modalCounterRow: {
     marginTop: 7,
     flexDirection: 'row',
@@ -2064,18 +1802,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
   },
-
   modalHelp: {
     color: COLORS.textMuted,
     fontSize: 10,
   },
-
   modalCounter: {
     color: COLORS.textLight,
     fontSize: 10,
     textAlign: 'right',
   },
-
   modalErrorBox: {
     marginTop: 10,
     flexDirection: 'row',
@@ -2085,23 +1820,18 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.dangerSoft,
   },
-
   modalErrorText: {
     flex: 1,
     color: COLORS.danger,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
-
-  /* LOADING */
-
   loadingContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
-
   loadingIcon: {
     width: 56,
     height: 56,
@@ -2110,14 +1840,12 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: COLORS.surface,
   },
-
   loadingTitle: {
     marginTop: 14,
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   loadingText: {
     maxWidth: 350,
     marginTop: 5,
@@ -2126,22 +1854,17 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     textAlign: 'center',
   },
-
-  /* UNAVAILABLE */
-
   unavailableContainer: {
     flex: 1,
     paddingHorizontal: LAYOUT.screenPadding,
     paddingTop: 40,
   },
-
   unavailableContent: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingBottom: 60,
   },
-
   unavailableIcon: {
     width: 64,
     height: 64,
@@ -2150,14 +1873,12 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: COLORS.accentSoft,
   },
-
   unavailableTitle: {
     marginTop: 15,
     color: COLORS.text,
     fontSize: TYPOGRAPHY.section,
     fontWeight: '800',
   },
-
   unavailableText: {
     maxWidth: 340,
     marginTop: 6,
@@ -2166,7 +1887,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: 'center',
   },
-
   disabledButton: {
     opacity: 0.48,
   },

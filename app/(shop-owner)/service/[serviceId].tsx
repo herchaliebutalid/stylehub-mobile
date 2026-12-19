@@ -320,13 +320,11 @@ export default function ShopOwnerServiceDetailScreen() {
       return;
     }
 
-    const result =
-      await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [4, 3],
-        quality: 0.85,
-      });
+    const result = await ImagePicker.launchImageLibraryAsync({
+  mediaTypes: ['images'],
+  allowsEditing: false,
+  quality: 0.85,
+});
 
     if (result.canceled || result.assets.length === 0) {
       return;

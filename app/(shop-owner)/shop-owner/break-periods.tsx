@@ -1,4 +1,3 @@
-
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import {
@@ -45,6 +44,10 @@ import type {
 import type {
   ShopOwnerBreakPeriod,
 } from '@/src/types/shop-owner-break-period';
+import {
+  time12InputTo24,
+  time24To12Input,
+} from '@/src/utils/date-time-input';
 
 const WEEK_DAYS: {
   value: ShopOwnerDayOfWeek;
@@ -62,16 +65,13 @@ const WEEK_DAYS: {
 
 const TIME_PATTERN = /^\d{2}:\d{2}$/;
 
-/* ==========================================================
-   TIME HELPERS
-   ========================================================== */
-
 function isValidTime(value: string): boolean {
   if (!TIME_PATTERN.test(value)) {
     return false;
   }
 
   const [hourText, minuteText] = value.split(':');
+
   const hour = Number(hourText);
   const minute = Number(minuteText);
 
@@ -86,27 +86,43 @@ function isValidTime(value: string): boolean {
 }
 
 function formatDisplayTime(value: string): string {
+  if (time12InputTo24(value)) {
+    return value.trim().toUpperCase();
+  }
+
   if (!isValidTime(value)) {
     return value;
   }
 
   const [hourText, minuteText] = value.split(':');
+
   const hour = Number(hourText);
   const minute = Number(minuteText);
-  const suffix = hour >= 12 ? 'PM' : 'AM';
-  const displayHour = hour % 12 === 0 ? 12 : hour % 12;
 
-  return `${displayHour}:${String(minute).padStart(2, '0')} ${suffix}`;
+  const suffix = hour >= 12 ? 'PM' : 'AM';
+
+  const displayHour =
+    hour % 12 === 0 ? 12 : hour % 12;
+
+  return `${displayHour}:${String(minute).padStart(
+    2,
+    '0',
+  )} ${suffix}`;
 }
 
-function minutesFromTime(value: string): number | null {
+function minutesFromTime(
+  value: string,
+): number | null {
   if (!isValidTime(value)) {
     return null;
   }
 
   const [hourText, minuteText] = value.split(':');
 
-  return Number(hourText) * 60 + Number(minuteText);
+  return (
+    Number(hourText) * 60 +
+    Number(minuteText)
+  );
 }
 
 function durationMinutes(
@@ -127,7 +143,9 @@ function durationMinutes(
   return end - start;
 }
 
-function formatDuration(minutes: number | null): string {
+function formatDuration(
+  minutes: number | null,
+): string {
   if (minutes === null || minutes <= 0) {
     return 'Duration unavailable';
   }
@@ -140,60 +158,64 @@ function formatDuration(minutes: number | null): string {
   const remainingMinutes = minutes % 60;
 
   if (remainingMinutes === 0) {
-    return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+    return `${hours} ${
+      hours === 1 ? 'hour' : 'hours'
+    }`;
   }
 
   return `${hours}h ${remainingMinutes}m`;
 }
 
-/* ==========================================================
-   SHOP OWNER BREAK PERIODS
-   ========================================================== */
-
 export default function ShopOwnerBreakPeriodsScreen() {
   const { token } = useAuth();
 
-  const [breakPeriods, setBreakPeriods] =
-    useState<ShopOwnerBreakPeriod[]>([]);
+  const [breakPeriods, setBreakPeriods] = useState<
+    ShopOwnerBreakPeriod[]
+  >([]);
 
-  const [selectedId, setSelectedId] =
-    useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<
+    number | null
+  >(null);
 
   const [dayOfWeek, setDayOfWeek] =
     useState<ShopOwnerDayOfWeek>(1);
 
-  const [startsAt, setStartsAt] = useState('12:00');
-  const [endsAt, setEndsAt] = useState('13:00');
+  const [startsAt, setStartsAt] =
+    useState('12:00 PM');
+
+  const [endsAt, setEndsAt] =
+    useState('1:00 PM');
+
   const [label, setLabel] = useState('');
 
   const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isRefreshing, setIsRefreshing] =
+    useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  const [deletingId, setDeletingId] =
-    useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<
+    number | null
+  >(null);
 
-  const [errorMessage, setErrorMessage] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
+  const [errorMessage, setErrorMessage] =
+    useState('');
 
-  /* ========================================================
-     SHARED STYLEHUB MODAL STATE
-     ======================================================== */
+  const [successMessage, setSuccessMessage] =
+    useState('');
 
-  const [deleteTarget, setDeleteTarget] =
-    useState<ShopOwnerBreakPeriod | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<
+    ShopOwnerBreakPeriod | null
+  >(null);
 
-  const [deleteSuccessVisible, setDeleteSuccessVisible] =
-    useState(false);
+  const [
+    deleteSuccessVisible,
+    setDeleteSuccessVisible,
+  ] = useState(false);
 
   const [deleteModalError, setDeleteModalError] =
     useState('');
 
   const deleteInFlightRef = useRef(false);
-
-  /* ========================================================
-     DERIVED BREAK PERIOD DATA
-     ======================================================== */
 
   const editingRecord = useMemo(
     () =>
@@ -206,7 +228,9 @@ export default function ShopOwnerBreakPeriodsScreen() {
   const daysWithBreaks = useMemo(
     () =>
       new Set(
-        breakPeriods.map((item) => item.day_of_week),
+        breakPeriods.map(
+          (item) => item.day_of_week,
+        ),
       ).size,
     [breakPeriods],
   );
@@ -228,8 +252,14 @@ export default function ShopOwnerBreakPeriodsScreen() {
   const sortedBreakPeriods = useMemo(
     () =>
       [...breakPeriods].sort((first, second) => {
-        if (first.day_of_week !== second.day_of_week) {
-          return first.day_of_week - second.day_of_week;
+        if (
+          first.day_of_week !==
+          second.day_of_week
+        ) {
+          return (
+            first.day_of_week -
+            second.day_of_week
+          );
         }
 
         return first.starts_at.localeCompare(
@@ -242,8 +272,8 @@ export default function ShopOwnerBreakPeriodsScreen() {
   const formDuration = useMemo(
     () =>
       durationMinutes(
-        startsAt.trim(),
-        endsAt.trim(),
+        time12InputTo24(startsAt) ?? '',
+        time12InputTo24(endsAt) ?? '',
       ),
     [endsAt, startsAt],
   );
@@ -252,10 +282,6 @@ export default function ShopOwnerBreakPeriodsScreen() {
     WEEK_DAYS.find(
       (day) => day.value === dayOfWeek,
     )?.label ?? 'Selected day';
-
-  /* ========================================================
-     LOAD BREAK PERIODS FROM LARAVEL
-     ======================================================== */
 
   const loadBreakPeriods = useCallback(
     async (refreshing = false): Promise<void> => {
@@ -279,7 +305,9 @@ export default function ShopOwnerBreakPeriodsScreen() {
         const response =
           await getShopOwnerBreakPeriods(token);
 
-        setBreakPeriods(response.data.break_periods);
+        setBreakPeriods(
+          response.data.break_periods,
+        );
       } catch (error) {
         setErrorMessage(
           error instanceof ApiError
@@ -300,10 +328,6 @@ export default function ShopOwnerBreakPeriodsScreen() {
     }, [loadBreakPeriods]),
   );
 
-  /* ========================================================
-     FORM HELPERS
-     ======================================================== */
-
   function clearMessages(): void {
     setErrorMessage('');
     setSuccessMessage('');
@@ -312,12 +336,14 @@ export default function ShopOwnerBreakPeriodsScreen() {
   function resetForm(): void {
     setSelectedId(null);
     setDayOfWeek(1);
-    setStartsAt('12:00');
-    setEndsAt('13:00');
+    setStartsAt('12:00 PM');
+    setEndsAt('1:00 PM');
     setLabel('');
   }
 
-  function beginEdit(item: ShopOwnerBreakPeriod): void {
+  function beginEdit(
+    item: ShopOwnerBreakPeriod,
+  ): void {
     if (isSaving || deletingId !== null) {
       return;
     }
@@ -326,8 +352,15 @@ export default function ShopOwnerBreakPeriodsScreen() {
 
     setSelectedId(item.id);
     setDayOfWeek(item.day_of_week);
-    setStartsAt(item.starts_at);
-    setEndsAt(item.ends_at);
+
+    setStartsAt(
+      time24To12Input(item.starts_at),
+    );
+
+    setEndsAt(
+      time24To12Input(item.ends_at),
+    );
+
     setLabel(item.label ?? '');
   }
 
@@ -340,20 +373,19 @@ export default function ShopOwnerBreakPeriodsScreen() {
     resetForm();
   }
 
-  /* ========================================================
-     FORM VALIDATION
-     ======================================================== */
-
   function validateForm(): string | null {
-    const cleanStart = startsAt.trim();
-    const cleanEnd = endsAt.trim();
+    const cleanStart =
+      time12InputTo24(startsAt);
 
-    if (!isValidTime(cleanStart)) {
-      return 'Enter the break start time using HH:MM.';
+    const cleanEnd =
+      time12InputTo24(endsAt);
+
+    if (!cleanStart) {
+      return 'Enter the break start time as h:mm AM/PM.';
     }
 
-    if (!isValidTime(cleanEnd)) {
-      return 'Enter the break end time using HH:MM.';
+    if (!cleanEnd) {
+      return 'Enter the break end time as h:mm AM/PM.';
     }
 
     if (cleanEnd <= cleanStart) {
@@ -366,10 +398,6 @@ export default function ShopOwnerBreakPeriodsScreen() {
 
     return null;
   }
-
-  /* ========================================================
-     CREATE / UPDATE BREAK PERIOD
-     ======================================================== */
 
   async function handleSave(): Promise<void> {
     if (
@@ -394,8 +422,8 @@ export default function ShopOwnerBreakPeriodsScreen() {
     try {
       const payload = {
         dayOfWeek,
-        startsAt: startsAt.trim(),
-        endsAt: endsAt.trim(),
+        startsAt: time12InputTo24(startsAt)!,
+        endsAt: time12InputTo24(endsAt)!,
         label,
       };
 
@@ -419,6 +447,7 @@ export default function ShopOwnerBreakPeriodsScreen() {
       );
 
       resetForm();
+
       await loadBreakPeriods();
     } catch (error) {
       setErrorMessage(
@@ -431,11 +460,9 @@ export default function ShopOwnerBreakPeriodsScreen() {
     }
   }
 
-  /* ========================================================
-     OPEN REMOVE CONFIRMATION
-     ======================================================== */
-
-  function confirmDelete(item: ShopOwnerBreakPeriod): void {
+  function confirmDelete(
+    item: ShopOwnerBreakPeriod,
+  ): void {
     if (
       isSaving ||
       deletingId !== null ||
@@ -451,10 +478,6 @@ export default function ShopOwnerBreakPeriodsScreen() {
     setDeleteTarget(item);
   }
 
-  /* ========================================================
-     CLOSE REMOVE MODAL
-     ======================================================== */
-
   function closeDeleteModal(): void {
     if (
       deletingId !== null ||
@@ -467,10 +490,6 @@ export default function ShopOwnerBreakPeriodsScreen() {
     setDeleteSuccessVisible(false);
     setDeleteModalError('');
   }
-
-  /* ========================================================
-     DELETE BREAK PERIOD VIA LARAVEL
-     ======================================================== */
 
   async function handleDelete(): Promise<void> {
     const item = deleteTarget;
@@ -486,6 +505,7 @@ export default function ShopOwnerBreakPeriodsScreen() {
     }
 
     deleteInFlightRef.current = true;
+
     setDeletingId(item.id);
     setDeleteModalError('');
     clearMessages();
@@ -508,11 +528,9 @@ export default function ShopOwnerBreakPeriodsScreen() {
 
       await loadBreakPeriods();
 
-      // Switch red confirmation to green success.
       setDeleteTarget(null);
       setDeleteSuccessVisible(true);
     } catch (error) {
-      // Keep the modal open and display Laravel error.
       setDeleteModalError(
         error instanceof ApiError
           ? error.message
@@ -524,10 +542,6 @@ export default function ShopOwnerBreakPeriodsScreen() {
     }
   }
 
-  /* ========================================================
-     MAIN SCREEN
-     ======================================================== */
-
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar
@@ -538,7 +552,9 @@ export default function ShopOwnerBreakPeriodsScreen() {
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={
-          Platform.OS === 'ios' ? 'padding' : undefined
+          Platform.OS === 'ios'
+            ? 'padding'
+            : undefined
         }
       >
         <ScrollView
@@ -547,15 +563,15 @@ export default function ShopOwnerBreakPeriodsScreen() {
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}
-              onRefresh={() => void loadBreakPeriods(true)}
+              onRefresh={() =>
+                void loadBreakPeriods(true)
+              }
               tintColor={COLORS.navy}
               colors={[COLORS.navy]}
             />
           }
           contentContainerStyle={styles.container}
         >
-          {/* TOP BAR */}
-
           <View style={styles.topBar}>
             <TouchableOpacity
               activeOpacity={0.7}
@@ -602,25 +618,22 @@ export default function ShopOwnerBreakPeriodsScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* HEADER */}
-
           <View style={styles.header}>
             <Text style={styles.eyebrow}>
               WEEKLY BREAKS
             </Text>
 
             <Text style={styles.title}>
-              Protect time for lunch, rest, and shop routines
+              Protect time for lunch, rest, and
+              shop routines
             </Text>
 
             <Text style={styles.subtitle}>
-              Break periods repeat every week and remove
-              overlapping appointment times from customer
-              availability.
+              Break periods repeat every week and
+              remove overlapping appointment times
+              from customer availability.
             </Text>
           </View>
-
-          {/* STATUS MESSAGES */}
 
           {errorMessage ? (
             <MessageBox
@@ -638,8 +651,6 @@ export default function ShopOwnerBreakPeriodsScreen() {
             />
           ) : null}
 
-          {/* LOADING */}
-
           {isLoading ? (
             <View style={styles.loadingCard}>
               <View style={styles.loadingIcon}>
@@ -654,13 +665,12 @@ export default function ShopOwnerBreakPeriodsScreen() {
               </Text>
 
               <Text style={styles.loadingText}>
-                Getting your recurring unavailable times.
+                Getting your recurring unavailable
+                times.
               </Text>
             </View>
           ) : (
             <>
-              {/* OVERVIEW */}
-
               <View style={styles.overviewCard}>
                 <View style={styles.overviewHeader}>
                   <View>
@@ -698,7 +708,11 @@ export default function ShopOwnerBreakPeriodsScreen() {
                   <View style={styles.overviewDivider} />
 
                   <View style={styles.overviewDuration}>
-                    <Text style={styles.overviewDurationValue}>
+                    <Text
+                      style={
+                        styles.overviewDurationValue
+                      }
+                    >
                       {formatDuration(
                         totalWeeklyBreakMinutes,
                       )}
@@ -710,8 +724,6 @@ export default function ShopOwnerBreakPeriodsScreen() {
                   </View>
                 </View>
               </View>
-
-              {/* IMPORTANT INFORMATION */}
 
               <View style={styles.infoCard}>
                 <View style={styles.infoIcon}>
@@ -728,14 +740,13 @@ export default function ShopOwnerBreakPeriodsScreen() {
                   </Text>
 
                   <Text style={styles.infoText}>
-                    Existing appointments are not cancelled
-                    automatically. These periods prevent new
-                    customer slots from overlapping the break.
+                    Existing appointments are not
+                    cancelled automatically. These
+                    periods prevent new customer
+                    slots from overlapping the break.
                   </Text>
                 </View>
               </View>
-
-              {/* ADD / EDIT FORM */}
 
               <SectionHeading
                 title={
@@ -749,16 +760,18 @@ export default function ShopOwnerBreakPeriodsScreen() {
                     : 'Choose a weekday and the recurring time your shop should be unavailable.'
                 }
                 actionLabel={
-                  editingRecord ? 'Cancel edit' : undefined
+                  editingRecord
+                    ? 'Cancel edit'
+                    : undefined
                 }
                 onAction={
-                  editingRecord ? cancelEdit : undefined
+                  editingRecord
+                    ? cancelEdit
+                    : undefined
                 }
               />
 
               <View style={styles.formCard}>
-                {/* LIVE PREVIEW */}
-
                 <View style={styles.formPreview}>
                   <View style={styles.formPreviewIcon}>
                     <Ionicons
@@ -768,27 +781,40 @@ export default function ShopOwnerBreakPeriodsScreen() {
                     />
                   </View>
 
-                  <View style={styles.formPreviewContent}>
-                    <Text style={styles.formPreviewTitle}>
-                      {label.trim() || 'Break period'}
+                  <View
+                    style={styles.formPreviewContent}
+                  >
+                    <Text
+                      style={styles.formPreviewTitle}
+                    >
+                      {label.trim() ||
+                        'Break period'}
                     </Text>
 
-                    <Text style={styles.formPreviewText}>
+                    <Text
+                      style={styles.formPreviewText}
+                    >
                       {selectedDayLabel} ·{' '}
-                      {formatDisplayTime(startsAt.trim())}
+                      {formatDisplayTime(
+                        startsAt.trim(),
+                      )}
                       {' – '}
-                      {formatDisplayTime(endsAt.trim())}
+                      {formatDisplayTime(
+                        endsAt.trim(),
+                      )}
                     </Text>
                   </View>
 
-                  <View style={styles.formDurationBadge}>
-                    <Text style={styles.formDurationText}>
+                  <View
+                    style={styles.formDurationBadge}
+                  >
+                    <Text
+                      style={styles.formDurationText}
+                    >
                       {formatDuration(formDuration)}
                     </Text>
                   </View>
                 </View>
-
-                {/* WEEKDAY SELECTION */}
 
                 <Text style={styles.fieldLabel}>
                   Repeat every
@@ -804,13 +830,15 @@ export default function ShopOwnerBreakPeriodsScreen() {
                         key={day.value}
                         activeOpacity={0.78}
                         disabled={
-                          isSaving || deletingId !== null
+                          isSaving ||
+                          deletingId !== null
                         }
                         accessibilityRole="button"
                         accessibilityState={{
                           selected,
                           disabled:
-                            isSaving || deletingId !== null,
+                            isSaving ||
+                            deletingId !== null,
                         }}
                         onPress={() => {
                           setDayOfWeek(day.value);
@@ -836,16 +864,15 @@ export default function ShopOwnerBreakPeriodsScreen() {
                   })}
                 </View>
 
-                {/* START AND END TIME */}
-
                 <View style={styles.timeRow}>
                   <TimeField
                     icon="time-outline"
                     label="Starts"
                     value={startsAt}
-                    placeholder="12:00"
+                    placeholder="12:00 PM"
                     disabled={
-                      isSaving || deletingId !== null
+                      isSaving ||
+                      deletingId !== null
                     }
                     onChange={(value) => {
                       setStartsAt(value);
@@ -865,9 +892,10 @@ export default function ShopOwnerBreakPeriodsScreen() {
                     icon="time-outline"
                     label="Ends"
                     value={endsAt}
-                    placeholder="13:00"
+                    placeholder="1:00 PM"
                     disabled={
-                      isSaving || deletingId !== null
+                      isSaving ||
+                      deletingId !== null
                     }
                     onChange={(value) => {
                       setEndsAt(value);
@@ -877,11 +905,9 @@ export default function ShopOwnerBreakPeriodsScreen() {
                 </View>
 
                 <Text style={styles.timeHelp}>
-                  Use 24-hour HH:MM format. Example:
-                  12:00 to 13:00 means 12:00 PM to 1:00 PM.
+                  Use 12-hour time with AM or PM,
+                  for example 12:00 PM to 1:00 PM.
                 </Text>
-
-                {/* OPTIONAL LABEL */}
 
                 <View style={styles.labelHeader}>
                   <Text style={styles.fieldLabel}>
@@ -902,21 +928,23 @@ export default function ShopOwnerBreakPeriodsScreen() {
                     }
                   }}
                   editable={
-                    !isSaving && deletingId === null
+                    !isSaving &&
+                    deletingId === null
                   }
                   autoCapitalize="sentences"
                   placeholder="Example: Lunch break"
-                  placeholderTextColor={COLORS.textLight}
+                  placeholderTextColor={
+                    COLORS.textLight
+                  }
                   selectionColor={COLORS.navy}
                   style={styles.labelInput}
                 />
 
-                {/* SAVE */}
-
                 <TouchableOpacity
                   activeOpacity={0.84}
                   disabled={
-                    isSaving || deletingId !== null
+                    isSaving ||
+                    deletingId !== null
                   }
                   accessibilityRole="button"
                   accessibilityLabel={
@@ -924,10 +952,13 @@ export default function ShopOwnerBreakPeriodsScreen() {
                       ? 'Update break period'
                       : 'Add break period'
                   }
-                  onPress={() => void handleSave()}
+                  onPress={() =>
+                    void handleSave()
+                  }
                   style={[
                     styles.primaryButton,
-                    (isSaving || deletingId !== null) &&
+                    (isSaving ||
+                      deletingId !== null) &&
                       styles.disabledButton,
                   ]}
                 >
@@ -948,7 +979,11 @@ export default function ShopOwnerBreakPeriodsScreen() {
                     />
                   )}
 
-                  <Text style={styles.primaryButtonText}>
+                  <Text
+                    style={
+                      styles.primaryButtonText
+                    }
+                  >
                     {isSaving
                       ? 'Saving break period...'
                       : editingRecord
@@ -957,8 +992,6 @@ export default function ShopOwnerBreakPeriodsScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
-
-              {/* SAVED BREAKS */}
 
               <SectionHeading
                 title="Recurring breaks"
@@ -988,42 +1021,45 @@ export default function ShopOwnerBreakPeriodsScreen() {
                   </Text>
 
                   <Text style={styles.emptyText}>
-                    Add lunch, cleaning, rest, or staff
-                    breaks so StyleHub does not offer
-                    overlapping appointment times.
+                    Add lunch, cleaning, rest, or
+                    staff breaks so StyleHub does
+                    not offer overlapping
+                    appointment times.
                   </Text>
                 </View>
               ) : (
                 <View style={styles.breakList}>
-                  {sortedBreakPeriods.map((item) => {
-                    const isDeleting =
-                      deletingId === item.id;
+                  {sortedBreakPeriods.map(
+                    (item) => {
+                      const isDeleting =
+                        deletingId === item.id;
 
-                    const isEditing =
-                      selectedId === item.id;
+                      const isEditing =
+                        selectedId === item.id;
 
-                    return (
-                      <BreakPeriodCard
-                        key={item.id}
-                        item={item}
-                        isDeleting={isDeleting}
-                        isEditing={isEditing}
-                        disabled={
-                          isSaving ||
-                          (deletingId !== null &&
-                            !isDeleting)
-                        }
-                        onEdit={() => beginEdit(item)}
-                        onDelete={() =>
-                          confirmDelete(item)
-                        }
-                      />
-                    );
-                  })}
+                      return (
+                        <BreakPeriodCard
+                          key={item.id}
+                          item={item}
+                          isDeleting={isDeleting}
+                          isEditing={isEditing}
+                          disabled={
+                            isSaving ||
+                            (deletingId !== null &&
+                              !isDeleting)
+                          }
+                          onEdit={() =>
+                            beginEdit(item)
+                          }
+                          onDelete={() =>
+                            confirmDelete(item)
+                          }
+                        />
+                      );
+                    },
+                  )}
                 </View>
               )}
-
-              {/* BLOCKED DATES SHORTCUT */}
 
               <View style={styles.relatedCard}>
                 <View style={styles.relatedHeader}>
@@ -1058,7 +1094,9 @@ export default function ShopOwnerBreakPeriodsScreen() {
                   }
                   style={styles.relatedButton}
                 >
-                  <Text style={styles.relatedButtonText}>
+                  <Text
+                    style={styles.relatedButtonText}
+                  >
                     Open blocked dates
                   </Text>
 
@@ -1074,16 +1112,10 @@ export default function ShopOwnerBreakPeriodsScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* ==================================================
-          SHARED STYLEHUB REMOVE MODAL
-
-          Red: Remove break period
-          Green: Successful removal
-          ================================================== */}
-
       <StyleHubModal
         visible={
-          deleteTarget !== null || deleteSuccessVisible
+          deleteTarget !== null ||
+          deleteSuccessVisible
         }
         onClose={closeDeleteModal}
         title={
@@ -1095,7 +1127,9 @@ export default function ShopOwnerBreakPeriodsScreen() {
           deleteSuccessVisible
             ? successMessage
             : deleteTarget
-              ? `${deleteTarget.day_label}, ${formatDisplayTime(
+              ? `${
+                  deleteTarget.day_label
+                }, ${formatDisplayTime(
                   deleteTarget.starts_at,
                 )} – ${formatDisplayTime(
                   deleteTarget.ends_at,
@@ -1103,7 +1137,9 @@ export default function ShopOwnerBreakPeriodsScreen() {
               : 'This weekly break will be removed.'
         }
         tone={
-          deleteSuccessVisible ? 'success' : 'danger'
+          deleteSuccessVisible
+            ? 'success'
+            : 'danger'
         }
         icon={
           deleteSuccessVisible
@@ -1132,14 +1168,14 @@ export default function ShopOwnerBreakPeriodsScreen() {
                   variant: 'danger',
                   icon: 'trash-outline',
                   loading: deletingId !== null,
-                  onPress: () => void handleDelete(),
+                  onPress: () =>
+                    void handleDelete(),
                 },
               ]
         }
       >
-        {/* LARAVEL ERROR INSIDE THE RED MODAL */}
-
-        {!deleteSuccessVisible && deleteModalError ? (
+        {!deleteSuccessVisible &&
+        deleteModalError ? (
           <View style={styles.deleteModalError}>
             <Ionicons
               name="alert-circle-outline"
@@ -1147,7 +1183,9 @@ export default function ShopOwnerBreakPeriodsScreen() {
               color={COLORS.danger}
             />
 
-            <Text style={styles.deleteModalErrorText}>
+            <Text
+              style={styles.deleteModalErrorText}
+            >
               {deleteModalError}
             </Text>
           </View>
@@ -1156,10 +1194,6 @@ export default function ShopOwnerBreakPeriodsScreen() {
     </SafeAreaView>
   );
 }
-
-/* ==========================================================
-   SECTION HEADING
-   ========================================================== */
 
 function SectionHeading({
   title,
@@ -1200,10 +1234,6 @@ function SectionHeading({
   );
 }
 
-/* ==========================================================
-   OVERVIEW STAT
-   ========================================================== */
-
 function OverviewStat({
   value,
   label,
@@ -1223,10 +1253,6 @@ function OverviewStat({
     </View>
   );
 }
-
-/* ==========================================================
-   TIME INPUT FIELD
-   ========================================================== */
 
 function TimeField({
   icon,
@@ -1262,10 +1288,12 @@ function TimeField({
           editable={!disabled}
           autoCapitalize="none"
           autoCorrect={false}
-          keyboardType="numbers-and-punctuation"
-          maxLength={5}
+          keyboardType="default"
+          maxLength={8}
           placeholder={placeholder}
-          placeholderTextColor={COLORS.textLight}
+          placeholderTextColor={
+            COLORS.textLight
+          }
           selectionColor={COLORS.navy}
           style={styles.timeInput}
         />
@@ -1273,10 +1301,6 @@ function TimeField({
     </View>
   );
 }
-
-/* ==========================================================
-   BREAK PERIOD CARD
-   ========================================================== */
 
 function BreakPeriodCard({
   item,
@@ -1295,8 +1319,10 @@ function BreakPeriodCard({
 }) {
   const shortDay =
     WEEK_DAYS.find(
-      (day) => day.value === item.day_of_week,
-    )?.shortLabel ?? item.day_label.slice(0, 3);
+      (day) =>
+        day.value === item.day_of_week,
+    )?.shortLabel ??
+    item.day_label.slice(0, 3);
 
   const duration = durationMinutes(
     item.starts_at,
@@ -1323,7 +1349,8 @@ function BreakPeriodCard({
               style={styles.breakTitle}
               numberOfLines={1}
             >
-              {item.label?.trim() || 'Break period'}
+              {item.label?.trim() ||
+                'Break period'}
             </Text>
 
             <Text style={styles.breakDayLabel}>
@@ -1334,14 +1361,14 @@ function BreakPeriodCard({
 
         {isEditing ? (
           <View style={styles.editingBadge}>
-            <Text style={styles.editingBadgeText}>
+            <Text
+              style={styles.editingBadgeText}
+            >
               Editing
             </Text>
           </View>
         ) : null}
       </View>
-
-      {/* SCHEDULE SUMMARY */}
 
       <View style={styles.breakSchedulePanel}>
         <View style={styles.breakScheduleItem}>
@@ -1352,32 +1379,46 @@ function BreakPeriodCard({
           />
 
           <View style={styles.breakScheduleCopy}>
-            <Text style={styles.breakScheduleLabel}>
+            <Text
+              style={styles.breakScheduleLabel}
+            >
               Unavailable time
             </Text>
 
-            <Text style={styles.breakScheduleValue}>
-              {formatDisplayTime(item.starts_at)}
+            <Text
+              style={styles.breakScheduleValue}
+            >
+              {formatDisplayTime(
+                item.starts_at,
+              )}
               {' – '}
-              {formatDisplayTime(item.ends_at)}
+              {formatDisplayTime(
+                item.ends_at,
+              )}
             </Text>
           </View>
         </View>
 
-        <View style={styles.breakScheduleDivider} />
+        <View
+          style={styles.breakScheduleDivider}
+        />
 
-        <View style={styles.breakScheduleDuration}>
-          <Text style={styles.breakScheduleLabel}>
+        <View
+          style={styles.breakScheduleDuration}
+        >
+          <Text
+            style={styles.breakScheduleLabel}
+          >
             Duration
           </Text>
 
-          <Text style={styles.breakDurationValue}>
+          <Text
+            style={styles.breakDurationValue}
+          >
             {formatDuration(duration)}
           </Text>
         </View>
       </View>
-
-      {/* ACTION BUTTONS */}
 
       <View style={styles.breakActions}>
         <TouchableOpacity
@@ -1426,18 +1467,18 @@ function BreakPeriodCard({
             />
           )}
 
-          <Text style={styles.deleteButtonText}>
-            {isDeleting ? 'Removing...' : 'Remove'}
+          <Text
+            style={styles.deleteButtonText}
+          >
+            {isDeleting
+              ? 'Removing...'
+              : 'Remove'}
           </Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 }
-
-/* ==========================================================
-   STATUS MESSAGE
-   ========================================================== */
 
 function MessageBox({
   type,
@@ -1470,7 +1511,9 @@ function MessageBox({
           }
           size={20}
           color={
-            success ? COLORS.success : COLORS.danger
+            success
+              ? COLORS.success
+              : COLORS.danger
           }
         />
       </View>
@@ -1497,20 +1540,14 @@ function MessageBox({
   );
 }
 
-/* ==========================================================
-   COMPLETE SCREEN STYLES
-   ========================================================== */
-
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
-
   flex: {
     flex: 1,
   },
-
   container: {
     width: '100%',
     maxWidth: LAYOUT.contentMaxWidth,
@@ -1519,13 +1556,11 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.sm,
     paddingBottom: 48,
   },
-
   topBar: {
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
   },
-
   topIconButton: {
     width: LAYOUT.iconButtonSize,
     height: LAYOUT.iconButtonSize,
@@ -1533,37 +1568,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: RADII.pill,
   },
-
   topBarTitleBlock: {
     flex: 1,
     marginHorizontal: 6,
   },
-
   topBarTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
     textAlign: 'center',
   },
-
   topBarCaption: {
     marginTop: 1,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     textAlign: 'center',
   },
-
   header: {
     marginTop: SPACING.lg,
   },
-
   eyebrow: {
     color: COLORS.accent,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
     letterSpacing: 1.2,
   },
-
   title: {
     maxWidth: 550,
     marginTop: 5,
@@ -1573,7 +1602,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.6,
   },
-
   subtitle: {
     maxWidth: 600,
     marginTop: 8,
@@ -1581,7 +1609,6 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.body,
     lineHeight: 21,
   },
-
   messageBox: {
     marginTop: SPACING.lg,
     flexDirection: 'row',
@@ -1590,7 +1617,6 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: RADII.md,
   },
-
   messageIcon: {
     width: 31,
     height: 31,
@@ -1599,23 +1625,19 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: COLORS.surface,
   },
-
   messageContent: {
     flex: 1,
   },
-
   messageTitle: {
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   messageText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
   loadingCard: {
     marginTop: SPACING.xl,
     alignItems: 'center',
@@ -1626,7 +1648,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xl,
     backgroundColor: COLORS.surface,
   },
-
   loadingIcon: {
     width: 54,
     height: 54,
@@ -1635,14 +1656,12 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   loadingTitle: {
     marginTop: 14,
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   loadingText: {
     maxWidth: 320,
     marginTop: 5,
@@ -1651,9 +1670,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     textAlign: 'center',
   },
-
-  /* OVERVIEW */
-
   overviewCard: {
     marginTop: SPACING.xl,
     padding: 18,
@@ -1661,19 +1677,16 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
     ...SHADOWS.card,
   },
-
   overviewHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-
   overviewLabel: {
     color: '#D4DAE1',
     fontSize: TYPOGRAPHY.caption,
     fontWeight: '600',
   },
-
   overviewValue: {
     marginTop: 4,
     color: COLORS.white,
@@ -1681,7 +1694,6 @@ const styles = StyleSheet.create({
     lineHeight: 38,
     fontWeight: '800',
   },
-
   overviewIcon: {
     width: 48,
     height: 48,
@@ -1690,7 +1702,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: COLORS.navyMuted,
   },
-
   overviewStats: {
     marginTop: 18,
     paddingTop: 16,
@@ -1699,43 +1710,34 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.navyMuted,
   },
-
   overviewStat: {
     minWidth: 58,
   },
-
   overviewStatValue: {
     color: COLORS.white,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   overviewStatLabel: {
     marginTop: 3,
     color: '#D4DAE1',
     fontSize: TYPOGRAPHY.micro,
   },
-
   overviewDivider: {
     width: 1,
     height: 34,
     marginHorizontal: 14,
     backgroundColor: COLORS.navyMuted,
   },
-
   overviewDuration: {
     flex: 1,
     minWidth: 0,
   },
-
   overviewDurationValue: {
     color: COLORS.white,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
-  /* INFORMATION CARD */
-
   infoCard: {
     marginTop: 12,
     flexDirection: 'row',
@@ -1747,7 +1749,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     backgroundColor: COLORS.surface,
   },
-
   infoIcon: {
     width: 38,
     height: 38,
@@ -1756,26 +1757,20 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: COLORS.blueSoft,
   },
-
   infoContent: {
     flex: 1,
   },
-
   infoTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   infoText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
-  /* SECTION HEADINGS */
-
   sectionHeading: {
     marginTop: SPACING.xxl,
     marginBottom: 12,
@@ -1783,25 +1778,21 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 12,
   },
-
   sectionHeadingCopy: {
     flex: 1,
   },
-
   sectionTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.section,
     fontWeight: '800',
     letterSpacing: -0.3,
   },
-
   sectionSubtitle: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 17,
   },
-
   sectionAction: {
     minHeight: 36,
     alignItems: 'center',
@@ -1812,15 +1803,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surface,
   },
-
   sectionActionText: {
     color: COLORS.navy,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
-  /* ADD / EDIT FORM */
-
   formCard: {
     padding: 16,
     borderWidth: 1,
@@ -1829,7 +1816,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     ...SHADOWS.card,
   },
-
   formPreview: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1838,7 +1824,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   formPreviewIcon: {
     width: 40,
     height: 40,
@@ -1847,25 +1832,21 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.accentSoft,
   },
-
   formPreviewContent: {
     flex: 1,
     minWidth: 0,
   },
-
   formPreviewTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   formPreviewText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
-
   formDurationBadge: {
     minHeight: 29,
     alignItems: 'center',
@@ -1874,13 +1855,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     backgroundColor: COLORS.greenSoft,
   },
-
   formDurationText: {
     color: COLORS.green,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
   fieldLabel: {
     marginTop: 18,
     marginBottom: 8,
@@ -1888,15 +1867,11 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
-  /* WEEKDAY SELECTION */
-
   dayGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-
   dayButton: {
     minWidth: 44,
     minHeight: 40,
@@ -1909,35 +1884,27 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   dayButtonSelected: {
     borderColor: COLORS.primary,
     backgroundColor: COLORS.primary,
   },
-
   dayButtonText: {
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
   dayButtonTextSelected: {
     color: COLORS.white,
   },
-
-  /* TIME INPUTS */
-
   timeRow: {
     marginTop: 18,
     flexDirection: 'row',
     alignItems: 'flex-end',
   },
-
   timeField: {
     flex: 1,
     minWidth: 0,
   },
-
   timeInputShell: {
     minHeight: 50,
     flexDirection: 'row',
@@ -1949,7 +1916,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   timeInput: {
     flex: 1,
     minWidth: 0,
@@ -1959,23 +1925,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
-
   timeArrow: {
     width: 32,
     height: 50,
     alignItems: 'center',
     justifyContent: 'center',
   },
-
   timeHelp: {
     marginTop: 8,
     color: COLORS.textLight,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
-
-  /* OPTIONAL LABEL */
-
   labelHeader: {
     marginTop: 2,
     flexDirection: 'row',
@@ -1983,7 +1944,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
   },
-
   optionalText: {
     marginTop: 18,
     marginBottom: 8,
@@ -1991,7 +1951,6 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '600',
   },
-
   labelInput: {
     minHeight: 50,
     paddingHorizontal: 14,
@@ -2002,9 +1961,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surfaceSoft,
     fontSize: TYPOGRAPHY.body,
   },
-
-  /* SAVE BUTTON */
-
   primaryButton: {
     minHeight: LAYOUT.buttonHeight,
     marginTop: 16,
@@ -2016,19 +1972,14 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.primary,
   },
-
   primaryButtonText: {
     color: COLORS.white,
     fontSize: TYPOGRAPHY.body,
     fontWeight: '800',
   },
-
   disabledButton: {
     opacity: 0.5,
   },
-
-  /* EMPTY STATE */
-
   emptyCard: {
     alignItems: 'center',
     paddingHorizontal: 24,
@@ -2038,7 +1989,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xl,
     backgroundColor: COLORS.surface,
   },
-
   emptyIcon: {
     width: 58,
     height: 58,
@@ -2047,14 +1997,12 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     backgroundColor: COLORS.accentSoft,
   },
-
   emptyTitle: {
     marginTop: 14,
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   emptyText: {
     maxWidth: 350,
     marginTop: 6,
@@ -2063,13 +2011,9 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: 'center',
   },
-
-  /* BREAK PERIOD LIST */
-
   breakList: {
     gap: 12,
   },
-
   breakCard: {
     padding: 16,
     borderWidth: 1,
@@ -2078,18 +2022,15 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     ...SHADOWS.card,
   },
-
   breakCardEditing: {
     borderColor: COLORS.navy,
   },
-
   breakTopRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 10,
   },
-
   breakIdentity: {
     flex: 1,
     minWidth: 0,
@@ -2097,7 +2038,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 11,
   },
-
   breakDayBadge: {
     width: 42,
     height: 42,
@@ -2106,30 +2046,25 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.orangeSoft,
   },
-
   breakDayText: {
     color: COLORS.orange,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
   breakTitleBlock: {
     flex: 1,
     minWidth: 0,
   },
-
   breakTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   breakDayLabel: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
   },
-
   editingBadge: {
     minHeight: 27,
     alignItems: 'center',
@@ -2138,15 +2073,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     backgroundColor: COLORS.blueSoft,
   },
-
   editingBadgeText: {
     color: COLORS.blue,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
-  /* BREAK SCHEDULE CARD */
-
   breakSchedulePanel: {
     marginTop: 14,
     flexDirection: 'row',
@@ -2155,7 +2086,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   breakScheduleItem: {
     flex: 1,
     minWidth: 0,
@@ -2163,18 +2093,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-
   breakScheduleCopy: {
     flex: 1,
     minWidth: 0,
   },
-
   breakScheduleLabel: {
     color: COLORS.textLight,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '600',
   },
-
   breakScheduleValue: {
     marginTop: 3,
     color: COLORS.text,
@@ -2182,27 +2109,21 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     fontWeight: '700',
   },
-
   breakScheduleDivider: {
     width: 1,
     marginHorizontal: 12,
     backgroundColor: COLORS.border,
   },
-
   breakScheduleDuration: {
     width: 90,
     justifyContent: 'center',
   },
-
   breakDurationValue: {
     marginTop: 3,
     color: COLORS.navy,
     fontSize: TYPOGRAPHY.caption,
     fontWeight: '800',
   },
-
-  /* EDIT AND REMOVE BUTTONS */
-
   breakActions: {
     marginTop: 14,
     paddingTop: 13,
@@ -2211,7 +2132,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
   },
-
   editButton: {
     flex: 1,
     minHeight: LAYOUT.compactButtonHeight,
@@ -2224,13 +2144,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   editButtonText: {
     color: COLORS.navy,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   deleteButton: {
     flex: 1,
     minHeight: LAYOUT.compactButtonHeight,
@@ -2243,15 +2161,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.dangerSoft,
   },
-
   deleteButtonText: {
     color: COLORS.danger,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
-  /* SHARED MODAL ERROR */
-
   deleteModalError: {
     width: '100%',
     flexDirection: 'row',
@@ -2261,16 +2175,12 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.dangerSoft,
   },
-
   deleteModalErrorText: {
     flex: 1,
     color: COLORS.danger,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
-  /* BLOCKED DATES SHORTCUT */
-
   relatedCard: {
     marginTop: SPACING.xxl,
     padding: 16,
@@ -2279,13 +2189,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xl,
     backgroundColor: COLORS.surface,
   },
-
   relatedHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 11,
   },
-
   relatedIcon: {
     width: 40,
     height: 40,
@@ -2294,24 +2202,20 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.accentSoft,
   },
-
   relatedContent: {
     flex: 1,
   },
-
   relatedTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   relatedText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
   relatedButton: {
     minHeight: LAYOUT.compactButtonHeight,
     marginTop: 14,
@@ -2324,7 +2228,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   relatedButtonText: {
     color: COLORS.navy,
     fontSize: TYPOGRAPHY.secondary,

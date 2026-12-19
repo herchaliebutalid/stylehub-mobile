@@ -4,7 +4,7 @@
     "slug": "stylehub-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/stylehub-icon.png",
     "scheme": "stylehubmobile",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -12,21 +12,23 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.herchaaa.stylehub",
       "adaptiveIcon": {
-        "backgroundColor": "#000000",
-        "foregroundImage": "./assets/images/icon.png"
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/images/stylehub-adaptive-foreground.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
-      ]
+      ],
+      "package": "com.herchaaa.stylehubmobile"
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/icon.png"
+      "favicon": "./assets/images/stylehub-icon.png"
     },
     "plugins": [
       "expo-router",
@@ -69,6 +71,11 @@
         "projectId": "e1b7aa74-12f0-41a6-a21b-b514bc2fe74d"
       }
     },
-    "owner": "herchaaa"
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/e1b7aa74-12f0-41a6-a21b-b514bc2fe74d"
+    }
   }
 }

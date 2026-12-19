@@ -7,12 +7,20 @@ import {
 } from 'react-native';
 
 import { COLORS } from '@/src/constants/colors';
+
 import {
   RADII,
   SPACING,
   TYPOGRAPHY,
 } from '@/src/constants/design';
-import type { CustomerAvailableSlot } from '@/src/types/appointment-availability';
+
+import type {
+  CustomerAvailableSlot,
+} from '@/src/types/appointment-availability';
+
+import {
+  time24To12Input,
+} from '@/src/utils/date-time-input';
 
 interface CustomerTimeSlotPickerProps {
   slots: CustomerAvailableSlot[];
@@ -20,6 +28,7 @@ interface CustomerTimeSlotPickerProps {
   isLoading?: boolean;
   disabled?: boolean;
   emptyMessage?: string;
+
   onSelect: (
     slot: CustomerAvailableSlot,
   ) => void;
@@ -34,6 +43,7 @@ export default function CustomerTimeSlotPicker({
     'Select an available date to see appointment times.',
   onSelect,
 }: CustomerTimeSlotPickerProps) {
+
   if (isLoading) {
     return (
       <View style={styles.stateBox}>
@@ -48,7 +58,8 @@ export default function CustomerTimeSlotPicker({
           </Text>
 
           <Text style={styles.stateText}>
-            Getting the latest open appointment slots for this date.
+            Getting the latest open appointment
+            slots for this date.
           </Text>
         </View>
       </View>
@@ -76,20 +87,23 @@ export default function CustomerTimeSlotPicker({
   return (
     <View style={styles.grid}>
       {slots.map((slot) => {
+
         const selected =
           selectedStartsAt ===
           slot.starts_at;
+
+        const displayLabel =
+          `${time24To12Input(slot.starts_at)} – ` +
+          `${time24To12Input(slot.ends_at)}`;
 
         return (
           <TouchableOpacity
             key={`${slot.starts_at}-${slot.ends_at}`}
             activeOpacity={0.8}
             disabled={disabled}
-            onPress={() =>
-              onSelect(slot)
-            }
+            onPress={() => onSelect(slot)}
             accessibilityRole="button"
-            accessibilityLabel={`Appointment time ${slot.label}`}
+            accessibilityLabel={`Appointment time ${displayLabel}`}
             accessibilityState={{
               disabled,
               selected,
@@ -112,14 +126,12 @@ export default function CustomerTimeSlotPicker({
                   styles.slotTextSelected,
               ]}
             >
-              {slot.label}
+              {displayLabel}
             </Text>
 
             {selected ? (
               <Text
-                style={
-                  styles.slotSelectedCaption
-                }
+                style={styles.slotSelectedCaption}
               >
                 Selected
               </Text>
@@ -131,89 +143,90 @@ export default function CustomerTimeSlotPicker({
   );
 }
 
-const styles =
-  StyleSheet.create({
-    grid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: SPACING.sm,
-    },
+const styles = StyleSheet.create({
 
-    slot: {
-      width: '47%',
-      flexGrow: 1,
-      minHeight: 58,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: 10,
-      paddingVertical: 10,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      borderRadius: RADII.md,
-      backgroundColor: COLORS.surface,
-    },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+  },
 
-    slotSelected: {
-      borderColor: COLORS.navy,
-      backgroundColor: COLORS.navy,
-    },
+  slot: {
+    width: '47%',
+    flexGrow: 1,
+    minHeight: 58,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.surface,
+  },
 
-    slotDisabled: {
-      opacity: 0.5,
-    },
+  slotSelected: {
+    borderColor: COLORS.navy,
+    backgroundColor: COLORS.navy,
+  },
 
-    slotText: {
-      color: COLORS.navy,
-      fontSize: TYPOGRAPHY.secondary,
-      lineHeight: 18,
-      fontWeight: '800',
-      textAlign: 'center',
-    },
+  slotDisabled: {
+    opacity: 0.5,
+  },
 
-    slotTextSelected: {
-      color: COLORS.white,
-    },
+  slotText: {
+    color: COLORS.navy,
+    fontSize: TYPOGRAPHY.secondary,
+    lineHeight: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
 
-    slotSelectedCaption: {
-      marginTop: 2,
-      color: '#D4DAE1',
-      fontSize: 9,
-      fontWeight: '700',
-    },
+  slotTextSelected: {
+    color: COLORS.white,
+  },
 
-    stateBox: {
-      minHeight: 84,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 11,
-      padding: 14,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      borderRadius: RADII.lg,
-      backgroundColor: COLORS.surfaceSoft,
-    },
+  slotSelectedCaption: {
+    marginTop: 2,
+    color: '#D4DAE1',
+    fontSize: 9,
+    fontWeight: '700',
+  },
 
-    stateDot: {
-      width: 12,
-      height: 12,
-      borderRadius: 6,
-      backgroundColor: COLORS.textLight,
-    },
+  stateBox: {
+    minHeight: 84,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.lg,
+    backgroundColor: COLORS.surfaceSoft,
+  },
 
-    stateCopy: {
-      flex: 1,
-    },
+  stateDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: COLORS.textLight,
+  },
 
-    stateTitle: {
-      color: COLORS.text,
-      fontSize: TYPOGRAPHY.secondary,
-      fontWeight: '800',
-    },
+  stateCopy: {
+    flex: 1,
+  },
 
-    stateText: {
-      marginTop: 3,
-      color: COLORS.textMuted,
-      fontSize: TYPOGRAPHY.micro,
-      lineHeight: 16,
-    },
-  });
+  stateTitle: {
+    color: COLORS.text,
+    fontSize: TYPOGRAPHY.secondary,
+    fontWeight: '800',
+  },
+
+  stateText: {
+    marginTop: 3,
+    color: COLORS.textMuted,
+    fontSize: TYPOGRAPHY.micro,
+    lineHeight: 16,
+  },
+
+});

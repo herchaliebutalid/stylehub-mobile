@@ -276,6 +276,8 @@ export interface ShopOwnerAppointmentService {
 
 export interface ShopOwnerAppointment {
   id: number;
+  staff_id: number | null;
+  staff_name_snapshot: string | null;
 
   appointment_date: string;
 

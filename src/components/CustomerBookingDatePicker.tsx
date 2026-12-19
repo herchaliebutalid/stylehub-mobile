@@ -8,46 +8,43 @@ import {
 } from 'react-native';
 
 import { COLORS } from '@/src/constants/colors';
+
 import {
   RADII,
   SPACING,
   TYPOGRAPHY,
 } from '@/src/constants/design';
-import type { CustomerAvailableDate } from '@/src/types/appointment-availability';
+
+import type {
+  CustomerAvailableDate,
+} from '@/src/types/appointment-availability';
+
+import {
+  isoDateToInput,
+} from '@/src/utils/date-time-input';
 
 interface CustomerBookingDatePickerProps {
   dates: CustomerAvailableDate[];
   selectedDate: string | null;
   isLoading?: boolean;
   disabled?: boolean;
-  onSelect: (date: CustomerAvailableDate) => void;
+
+  onSelect: (
+    date: CustomerAvailableDate,
+  ) => void;
 }
 
-const MONTHS = [
-  'JAN',
-  'FEB',
-  'MAR',
-  'APR',
-  'MAY',
-  'JUN',
-  'JUL',
-  'AUG',
-  'SEP',
-  'OCT',
-  'NOV',
-  'DEC',
-] as const;
-
-function parseDateParts(value: string): {
+function parseDateParts(
+  value: string,
+): {
   day: string;
   month: string;
 } {
-  const [, monthValue, dayValue] = value.split('-');
-  const monthIndex = Number(monthValue) - 1;
+  const [, , dayValue] = value.split('-');
 
   return {
     day: dayValue ?? '--',
-    month: MONTHS[monthIndex] ?? '---',
+    month: isoDateToInput(value),
   };
 }
 
@@ -87,6 +84,7 @@ export default function CustomerBookingDatePicker({
   disabled = false,
   onSelect,
 }: CustomerBookingDatePickerProps) {
+
   if (isLoading) {
     return (
       <View style={styles.stateBox}>
@@ -101,7 +99,8 @@ export default function CustomerBookingDatePicker({
           </Text>
 
           <Text style={styles.stateText}>
-            StyleHub is asking Laravel for the latest bookable dates.
+            StyleHub is asking Laravel for the
+            latest bookable dates.
           </Text>
         </View>
       </View>
@@ -119,7 +118,8 @@ export default function CustomerBookingDatePicker({
           </Text>
 
           <Text style={styles.stateText}>
-            No bookable dates were returned for this service right now.
+            No bookable dates were returned
+            for this service right now.
           </Text>
         </View>
       </View>
@@ -133,6 +133,7 @@ export default function CustomerBookingDatePicker({
       contentContainerStyle={styles.container}
     >
       {dates.map((date) => {
+
         const selected =
           selectedDate === date.date;
 
@@ -150,14 +151,18 @@ export default function CustomerBookingDatePicker({
             key={date.date}
             activeOpacity={0.8}
             disabled={buttonDisabled}
-            onPress={() =>
-              onSelect(date)
-            }
+            onPress={() => onSelect(date)}
             accessibilityRole="button"
             accessibilityLabel={
               date.is_available
-                ? `${date.day_label}, ${date.date}, ${getSlotCountLabel(date.available_slot_count)} available`
-                : `${date.day_label}, ${date.date}, ${getUnavailableLabel(date)}`
+                ? `${date.day_label}, ${isoDateToInput(
+                    date.date,
+                  )}, ${getSlotCountLabel(
+                    date.available_slot_count,
+                  )} available`
+                : `${date.day_label}, ${isoDateToInput(
+                    date.date,
+                  )}, ${getUnavailableLabel(date)}`
             }
             accessibilityState={{
               disabled: buttonDisabled,
@@ -173,6 +178,8 @@ export default function CustomerBookingDatePicker({
                 styles.dateCardUnavailable,
             ]}
           >
+            {/* WEEKDAY */}
+
             <Text
               style={[
                 styles.weekday,
@@ -183,6 +190,8 @@ export default function CustomerBookingDatePicker({
             >
               {date.short_day_label}
             </Text>
+
+            {/* DAY NUMBER */}
 
             <Text
               style={[
@@ -195,6 +204,8 @@ export default function CustomerBookingDatePicker({
               {dateParts.day}
             </Text>
 
+            {/* FORMATTED DATE */}
+
             <Text
               style={[
                 styles.month,
@@ -205,6 +216,8 @@ export default function CustomerBookingDatePicker({
             >
               {dateParts.month}
             </Text>
+
+            {/* AVAILABILITY STATUS */}
 
             <View
               style={[
@@ -244,6 +257,7 @@ export default function CustomerBookingDatePicker({
 }
 
 const styles = StyleSheet.create({
+
   container: {
     gap: SPACING.sm,
     paddingRight: SPACING.lg,
@@ -251,7 +265,7 @@ const styles = StyleSheet.create({
   },
 
   dateCard: {
-    width: 94,
+    width: 120,
     minHeight: 132,
     alignItems: 'center',
     justifyContent: 'center',
@@ -290,7 +304,7 @@ const styles = StyleSheet.create({
 
   month: {
     color: COLORS.textMuted,
-    fontSize: TYPOGRAPHY.micro,
+    fontSize: 11,
     fontWeight: '700',
   },
 
@@ -369,4 +383,5 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
+
 });

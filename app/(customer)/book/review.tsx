@@ -149,6 +149,7 @@ export default function CustomerBookingReviewScreen() {
   const params = useLocalSearchParams<{
     shopId?: string | string[];
     serviceId?: string | string[];
+    staffId?: string | string[];
     appointmentDate?: string | string[];
     startsAt?: string | string[];
     notes?: string | string[];
@@ -158,6 +159,7 @@ export default function CustomerBookingReviewScreen() {
 
   const shopId = parsePositiveId(params.shopId);
   const serviceId = parsePositiveId(params.serviceId);
+  const staffId = parsePositiveId(params.staffId);
 
   const appointmentDate = getRouteValue(
     params.appointmentDate,
@@ -199,6 +201,11 @@ export default function CustomerBookingReviewScreen() {
      SELECTED SERVICE
      ======================================================== */
 
+  const selectedStaff = shop?.staff?.find(
+    (member) => member.id === staffId && member.is_active &&
+      serviceId !== null && member.service_ids.includes(serviceId),
+  );
+
   const selectedService = useMemo<CustomerService | null>(
     () => {
       if (!shop || !serviceId) {
@@ -224,6 +231,7 @@ export default function CustomerBookingReviewScreen() {
         !token ||
         !shopId ||
         !serviceId ||
+        !staffId ||
         appointmentDate === '' ||
         startsAt === ''
       ) {
@@ -239,13 +247,15 @@ export default function CustomerBookingReviewScreen() {
 
       return (
         response.data.slots.find(
-          (slot) => slot.starts_at === startsAt,
+          (slot) => slot.starts_at === startsAt &&
+            slot.available_staff_ids?.includes(staffId),
         ) ?? null
       );
     },
     [
       appointmentDate,
       serviceId,
+      staffId,
       shopId,
       startsAt,
       token,
@@ -272,6 +282,7 @@ export default function CustomerBookingReviewScreen() {
       if (
         !shopId ||
         !serviceId ||
+        !staffId ||
         appointmentDate === '' ||
         startsAt === ''
       ) {
@@ -321,6 +332,20 @@ export default function CustomerBookingReviewScreen() {
           return;
         }
 
+        const staff = loadedShop.staff?.find(
+          (member) => member.id === staffId && member.is_active &&
+            member.service_ids.includes(serviceId),
+        );
+
+        if (!staff) {
+          setSelectedSlot(null);
+          setIsSlotUnavailable(true);
+          setErrorMessage(
+            'The selected staff member is no longer available.'
+          );
+          return;
+        }
+
         const slot = await loadCurrentSelectedSlot();
         setSelectedSlot(slot);
 
@@ -346,6 +371,7 @@ export default function CustomerBookingReviewScreen() {
       loadCurrentSelectedSlot,
       notes.length,
       serviceId,
+      staffId,
       shopId,
       startsAt,
       token,
@@ -392,6 +418,8 @@ export default function CustomerBookingReviewScreen() {
       !shopId ||
       !selectedService ||
       !serviceId ||
+      !staffId ||
+      !selectedStaff ||
       !selectedSlot ||
       appointmentDate === '' ||
       startsAt === ''
@@ -436,6 +464,7 @@ export default function CustomerBookingReviewScreen() {
         {
           shopId,
           serviceId,
+          staffId,
           appointmentDate,
           startsAt,
           notes,
@@ -554,6 +583,7 @@ export default function CustomerBookingReviewScreen() {
     token &&
       shop &&
       selectedService &&
+      selectedStaff &&
       selectedSlot &&
       !isSlotUnavailable &&
       shop.availability.accepts_appointments &&
@@ -786,6 +816,14 @@ export default function CustomerBookingReviewScreen() {
             icon="cut-outline"
             label="Service"
             value={selectedService?.name ?? 'Unavailable'}
+          />
+
+          <DetailDivider />
+
+          <DetailRow
+            icon="person-outline"
+            label="Staff"
+            value={selectedStaff?.name ?? 'Unavailable'}
           />
 
           <DetailDivider />

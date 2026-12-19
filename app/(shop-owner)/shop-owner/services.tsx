@@ -1,4 +1,3 @@
-
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -15,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import ShopOwnerServiceCard from '@/src/components/ShopOwnerServiceCard';
+import StaffManager from '@/src/components/StaffManager';
 import { COLORS } from '@/src/constants/colors';
 import {
   LAYOUT,
@@ -181,10 +181,11 @@ export default function ShopOwnerServicesScreen() {
 
           <View style={styles.topBarTitleBlock}>
             <Text style={styles.topBarTitle}>
-              Services
+              {'Services & Staff'}
             </Text>
+
             <Text style={styles.topBarCaption}>
-              Manage your service menu
+              Manage your services and staff
             </Text>
           </View>
 
@@ -207,16 +208,16 @@ export default function ShopOwnerServicesScreen() {
 
         <View style={styles.header}>
           <Text style={styles.eyebrow}>
-            SERVICE MENU
+            {'SERVICES & STAFF MANAGEMENT'}
           </Text>
 
           <Text style={styles.title}>
-            Keep your services clear and bookable
+            Manage your services and team
           </Text>
 
           <Text style={styles.subtitle}>
-            Set your prices, service duration, and which services
-            customers can currently book.
+            Manage your service offerings, assign staff,
+            and control availability for customer bookings.
           </Text>
         </View>
 
@@ -301,6 +302,13 @@ export default function ShopOwnerServicesScreen() {
             />
           </TouchableOpacity>
         </View>
+
+        {/* STAFF MANAGEMENT */}
+
+        <StaffManager
+          token={token}
+          services={services}
+        />
 
         {/* ERROR */}
 

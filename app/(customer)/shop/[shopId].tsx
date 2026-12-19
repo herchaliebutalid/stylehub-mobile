@@ -25,6 +25,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import CustomerStaffList from '@/src/components/CustomerStaffList';
 import CustomerShopGallery from '@/src/components/CustomerShopGallery';
 import CustomerShopLocationCard from '@/src/components/CustomerShopLocationCard';
 import ShopOwnerAvatar from '@/src/components/ShopOwnerAvatar';
@@ -571,7 +572,7 @@ export default function CustomerShopDetailScreen() {
             </Text>
 
             <Text style={styles.topBarCaption}>
-              Services, location & reviews
+              Services, staff, location & reviews
             </Text>
           </View>
 
@@ -923,6 +924,13 @@ export default function CustomerShopDetailScreen() {
             text="This shop currently has no active services available to customers."
           />
         )}
+
+        <SectionHeading
+          title="Meet our staff"
+          subtitle="Choose your preferred staff member during booking."
+        />
+
+        <CustomerStaffList staff={shop.staff ?? []} />
 
         {/* SHOP GALLERY */}
 

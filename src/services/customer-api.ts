@@ -304,6 +304,8 @@ export async function createCustomerAppointment(
         service_id:
           data.serviceId,
 
+        staff_id: data.staffId,
+
         appointment_date:
           data.appointmentDate.trim(),
 

@@ -1,7 +1,11 @@
-
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   RefreshControl,
@@ -37,6 +41,10 @@ import type {
   ShopOwnerScheduleEntry,
   ShopOwnerScheduleUpdateEntry,
 } from '@/src/types/shop-owner';
+import {
+  time12InputTo24,
+  time24To12Input,
+} from '@/src/utils/date-time-input';
 
 const WEEK_DAYS: {
   value: ShopOwnerDayOfWeek;
@@ -61,26 +69,33 @@ const AVAILABILITY_OPTIONS: {
     | 'close-circle-outline'
     | 'people-outline'
     | 'walk-outline';
-  tone: 'success' | 'danger' | 'warning' | 'blue';
+  tone:
+    | 'success'
+    | 'danger'
+    | 'warning'
+    | 'blue';
 }[] = [
   {
     value: 'open',
     label: 'Open',
-    description: 'Customers may submit appointment bookings.',
+    description:
+      'Customers may submit appointment bookings.',
     icon: 'checkmark-circle-outline',
     tone: 'success',
   },
   {
     value: 'closed',
     label: 'Closed',
-    description: 'New appointment bookings are temporarily disabled.',
+    description:
+      'New appointment bookings are temporarily disabled.',
     icon: 'close-circle-outline',
     tone: 'danger',
   },
   {
     value: 'fully_booked',
     label: 'Fully booked',
-    description: 'Show customers that no more booking capacity is available.',
+    description:
+      'Show customers that no more booking capacity is available.',
     icon: 'people-outline',
     tone: 'warning',
   },
@@ -104,7 +119,9 @@ function createEmptySchedule(): ShopOwnerScheduleEntry[] {
   }));
 }
 
-function normalizeInputTime(value: string | null): string {
+function normalizeInputTime(
+  value: string | null,
+): string {
   if (!value) {
     return '';
   }
@@ -134,10 +151,14 @@ function normalizeLoadedSchedule(
       ...existing,
       day_label: day.label,
       opens_at: existing.is_open
-        ? normalizeInputTime(existing.opens_at)
+        ? time24To12Input(
+            normalizeInputTime(existing.opens_at),
+          )
         : null,
       closes_at: existing.is_open
-        ? normalizeInputTime(existing.closes_at)
+        ? time24To12Input(
+            normalizeInputTime(existing.closes_at),
+          )
         : null,
     };
   });
@@ -149,6 +170,7 @@ function isValidTime(value: string): boolean {
   }
 
   const [hourText, minuteText] = value.split(':');
+
   const hour = Number(hourText);
   const minute = Number(minuteText);
 
@@ -163,6 +185,10 @@ function isValidTime(value: string): boolean {
 }
 
 function formatTime(value: string | null): string {
+  if (value && time12InputTo24(value)) {
+    return value.trim().toUpperCase();
+  }
+
   const normalized = normalizeInputTime(value);
 
   if (!isValidTime(normalized)) {
@@ -170,9 +196,11 @@ function formatTime(value: string | null): string {
   }
 
   const [hourText, minuteText] = normalized.split(':');
+
   const hour = Number(hourText);
   const period = hour >= 12 ? 'PM' : 'AM';
-  const displayHour = hour % 12 === 0 ? 12 : hour % 12;
+  const displayHour =
+    hour % 12 === 0 ? 12 : hour % 12;
 
   return `${displayHour}:${minuteText} ${period}`;
 }
@@ -200,15 +228,18 @@ function validateSchedule(
     const opensAt = entry.opens_at?.trim() ?? '';
     const closesAt = entry.closes_at?.trim() ?? '';
 
-    if (!isValidTime(opensAt)) {
-      return `${entry.day_label}: enter the opening time as HH:MM.`;
+    const opening24 = time12InputTo24(opensAt);
+    const closing24 = time12InputTo24(closesAt);
+
+    if (!opening24) {
+      return `${entry.day_label}: enter the opening time as h:mm AM/PM.`;
     }
 
-    if (!isValidTime(closesAt)) {
-      return `${entry.day_label}: enter the closing time as HH:MM.`;
+    if (!closing24) {
+      return `${entry.day_label}: enter the closing time as h:mm AM/PM.`;
     }
 
-    if (closesAt <= opensAt) {
+    if (closing24 <= opening24) {
       return `${entry.day_label}: closing time must be later than opening time.`;
     }
   }
@@ -224,10 +255,10 @@ function scheduleFingerprint(
       day_of_week: entry.day_of_week,
       is_open: entry.is_open,
       opens_at: entry.is_open
-        ? entry.opens_at?.trim() ?? ''
+        ? (entry.opens_at?.trim() ?? '')
         : null,
       closes_at: entry.is_open
-        ? entry.closes_at?.trim() ?? ''
+        ? (entry.closes_at?.trim() ?? '')
         : null,
     })),
   );
@@ -245,16 +276,19 @@ function availabilityTone(
         color: COLORS.success,
         soft: COLORS.successSoft,
       };
+
     case 'danger':
       return {
         color: COLORS.danger,
         soft: COLORS.dangerSoft,
       };
+
     case 'warning':
       return {
         color: COLORS.warning,
         soft: COLORS.warningSoft,
       };
+
     case 'blue':
       return {
         color: COLORS.blue,
@@ -266,15 +300,13 @@ function availabilityTone(
 export default function ShopOwnerScheduleScreen() {
   const { token } = useAuth();
 
-  const [schedule, setSchedule] =
-    useState<ShopOwnerScheduleEntry[]>(
-      createEmptySchedule(),
-    );
+  const [schedule, setSchedule] = useState<
+    ShopOwnerScheduleEntry[]
+  >(createEmptySchedule());
 
-  const [savedSchedule, setSavedSchedule] =
-    useState<ShopOwnerScheduleEntry[]>(
-      createEmptySchedule(),
-    );
+  const [savedSchedule, setSavedSchedule] = useState<
+    ShopOwnerScheduleEntry[]
+  >(createEmptySchedule());
 
   const [availability, setAvailability] =
     useState<ShopOwnerAvailabilityStatus>('closed');
@@ -284,9 +316,13 @@ export default function ShopOwnerScheduleScreen() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isSavingSchedule, setIsSavingSchedule] = useState(false);
+
+  const [isSavingSchedule, setIsSavingSchedule] =
+    useState(false);
+
   const [isSavingAvailability, setIsSavingAvailability] =
     useState(false);
+
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
@@ -306,14 +342,21 @@ export default function ShopOwnerScheduleScreen() {
       setErrorMessage('');
 
       try {
-        const response = await getShopOwnerSchedule(token);
-        const normalizedSchedule = normalizeLoadedSchedule(
-          response.data.schedule,
-        );
+        const response =
+          await getShopOwnerSchedule(token);
+
+        const normalizedSchedule =
+          normalizeLoadedSchedule(
+            response.data.schedule,
+          );
 
         setSchedule(normalizedSchedule);
         setSavedSchedule(normalizedSchedule);
-        setAvailability(response.data.availability.status);
+
+        setAvailability(
+          response.data.availability.status,
+        );
+
         setSavedAvailability(
           response.data.availability.status,
         );
@@ -336,7 +379,10 @@ export default function ShopOwnerScheduleScreen() {
   }, [loadSchedule]);
 
   const openDays = useMemo(
-    () => schedule.filter((entry) => entry.is_open).length,
+    () =>
+      schedule.filter(
+        (entry) => entry.is_open,
+      ).length,
     [schedule],
   );
 
@@ -357,12 +403,13 @@ export default function ShopOwnerScheduleScreen() {
       (option) => option.value === availability,
     ) ?? AVAILABILITY_OPTIONS[1];
 
-  const currentAvailabilityTone = availabilityTone(
-    currentAvailability.tone,
-  );
+  const currentAvailabilityTone =
+    availabilityTone(currentAvailability.tone);
 
   function handleBack() {
-    router.replace('/(shop-owner)/shop-owner');
+    router.replace(
+      '/(shop-owner)/shop-owner',
+    );
   }
 
   function updateScheduleDay(
@@ -400,7 +447,8 @@ export default function ShopOwnerScheduleScreen() {
     setErrorMessage('');
     setSuccessMessage('');
 
-    const validationError = validateSchedule(schedule);
+    const validationError =
+      validateSchedule(schedule);
 
     if (validationError) {
       setErrorMessage(validationError);
@@ -411,28 +459,37 @@ export default function ShopOwnerScheduleScreen() {
       schedule.map((entry) => ({
         day_of_week: entry.day_of_week,
         is_open: entry.is_open,
+
         opens_at: entry.is_open
-          ? entry.opens_at?.trim() || null
+          ? time12InputTo24(
+              entry.opens_at ?? '',
+            )
           : null,
+
         closes_at: entry.is_open
-          ? entry.closes_at?.trim() || null
+          ? time12InputTo24(
+              entry.closes_at ?? '',
+            )
           : null,
       }));
 
     setIsSavingSchedule(true);
 
     try {
-      const response = await updateShopOwnerSchedule(
-        token,
-        payload,
-      );
+      const response =
+        await updateShopOwnerSchedule(
+          token,
+          payload,
+        );
 
-      const normalizedSchedule = normalizeLoadedSchedule(
-        response.data.schedule,
-      );
+      const normalizedSchedule =
+        normalizeLoadedSchedule(
+          response.data.schedule,
+        );
 
       setSchedule(normalizedSchedule);
       setSavedSchedule(normalizedSchedule);
+
       setSuccessMessage(
         response.message ??
           'Weekly business hours saved successfully.',
@@ -458,16 +515,18 @@ export default function ShopOwnerScheduleScreen() {
     setIsSavingAvailability(true);
 
     try {
-      const response = await updateShopOwnerAvailability(
-        token,
-        availability,
-      );
+      const response =
+        await updateShopOwnerAvailability(
+          token,
+          availability,
+        );
 
       const savedStatus =
         response.data.availability.status;
 
       setAvailability(savedStatus);
       setSavedAvailability(savedStatus);
+
       setSuccessMessage(
         response.message ??
           'Shop availability updated successfully.',
@@ -500,15 +559,15 @@ export default function ShopOwnerScheduleScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
-            onRefresh={() => void loadSchedule(true)}
+            onRefresh={() =>
+              void loadSchedule(true)
+            }
             tintColor={COLORS.navy}
             colors={[COLORS.navy]}
           />
         }
         contentContainerStyle={styles.container}
       >
-        {/* TOP BAR */}
-
         <View style={styles.topBar}>
           <TouchableOpacity
             activeOpacity={0.7}
@@ -528,6 +587,7 @@ export default function ShopOwnerScheduleScreen() {
             <Text style={styles.topBarTitle}>
               Schedule
             </Text>
+
             <Text style={styles.topBarCaption}>
               Business hours & availability
             </Text>
@@ -537,7 +597,9 @@ export default function ShopOwnerScheduleScreen() {
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Refresh schedule"
-            onPress={() => void loadSchedule(true)}
+            onPress={() =>
+              void loadSchedule(true)
+            }
             style={styles.topIconButton}
           >
             <Ionicons
@@ -547,8 +609,6 @@ export default function ShopOwnerScheduleScreen() {
             />
           </TouchableOpacity>
         </View>
-
-        {/* PAGE HEADER */}
 
         <View style={styles.header}>
           <Text style={styles.eyebrow}>
@@ -560,12 +620,11 @@ export default function ShopOwnerScheduleScreen() {
           </Text>
 
           <Text style={styles.subtitle}>
-            Manage your weekly business hours, current booking
-            availability, breaks, and special closed dates.
+            Manage your weekly business hours,
+            current booking availability, breaks,
+            and special closed dates.
           </Text>
         </View>
-
-        {/* MESSAGES */}
 
         {errorMessage ? (
           <MessageBox
@@ -583,8 +642,6 @@ export default function ShopOwnerScheduleScreen() {
           />
         ) : null}
 
-        {/* LOADING */}
-
         {isLoading ? (
           <View style={styles.loadingCard}>
             <View style={styles.loadingIcon}>
@@ -597,22 +654,26 @@ export default function ShopOwnerScheduleScreen() {
             <Text style={styles.loadingTitle}>
               Loading shop schedule
             </Text>
+
             <Text style={styles.loadingText}>
-              Getting your current business hours and booking availability.
+              Getting your current business hours
+              and booking availability.
             </Text>
           </View>
         ) : (
           <>
-            {/* OVERVIEW */}
-
             <View style={styles.overviewCard}>
               <View style={styles.overviewHeader}>
                 <View>
                   <Text style={styles.overviewLabel}>
                     Weekly schedule
                   </Text>
+
                   <Text style={styles.overviewValue}>
-                    {openDays} open {openDays === 1 ? 'day' : 'days'}
+                    {openDays} open{' '}
+                    {openDays === 1
+                      ? 'day'
+                      : 'days'}
                   </Text>
                 </View>
 
@@ -640,12 +701,24 @@ export default function ShopOwnerScheduleScreen() {
 
                 <View style={styles.overviewDivider} />
 
-                <View style={styles.overviewAvailability}>
-                  <Text style={styles.overviewAvailabilityLabel}>
+                <View
+                  style={
+                    styles.overviewAvailability
+                  }
+                >
+                  <Text
+                    style={
+                      styles.overviewAvailabilityLabel
+                    }
+                  >
                     Booking status
                   </Text>
 
-                  <View style={styles.overviewAvailabilityRow}>
+                  <View
+                    style={
+                      styles.overviewAvailabilityRow
+                    }
+                  >
                     <View
                       style={[
                         styles.overviewAvailabilityDot,
@@ -655,9 +728,12 @@ export default function ShopOwnerScheduleScreen() {
                         },
                       ]}
                     />
+
                     <Text
                       numberOfLines={1}
-                      style={styles.overviewAvailabilityValue}
+                      style={
+                        styles.overviewAvailabilityValue
+                      }
                     >
                       {currentAvailability.label}
                     </Text>
@@ -665,8 +741,6 @@ export default function ShopOwnerScheduleScreen() {
                 </View>
               </View>
             </View>
-
-            {/* SCHEDULE TOOLS */}
 
             <SectionHeading
               title="Schedule tools"
@@ -709,77 +783,102 @@ export default function ShopOwnerScheduleScreen() {
               />
             </View>
 
-            {/* CURRENT AVAILABILITY */}
-
             <SectionHeading
               title="Current availability"
               subtitle="This status controls whether customers can submit new bookings right now."
             />
 
             <View style={styles.availabilityGrid}>
-              {AVAILABILITY_OPTIONS.map((option) => {
-                const selected =
-                  availability === option.value;
-                const tone = availabilityTone(option.tone);
+              {AVAILABILITY_OPTIONS.map(
+                (option) => {
+                  const selected =
+                    availability === option.value;
 
-                return (
-                  <TouchableOpacity
-                    key={option.value}
-                    activeOpacity={0.82}
-                    disabled={isSavingAvailability}
-                    accessibilityRole="button"
-                    accessibilityState={{
-                      selected,
-                      disabled: isSavingAvailability,
-                    }}
-                    onPress={() => {
-                      setSuccessMessage('');
-                      setErrorMessage('');
-                      setAvailability(option.value);
-                    }}
-                    style={[
-                      styles.availabilityCard,
-                      selected &&
-                        styles.availabilityCardSelected,
-                    ]}
-                  >
-                    <View
+                  const tone = availabilityTone(
+                    option.tone,
+                  );
+
+                  return (
+                    <TouchableOpacity
+                      key={option.value}
+                      activeOpacity={0.82}
+                      disabled={
+                        isSavingAvailability
+                      }
+                      accessibilityRole="button"
+                      accessibilityState={{
+                        selected,
+                        disabled:
+                          isSavingAvailability,
+                      }}
+                      onPress={() => {
+                        setSuccessMessage('');
+                        setErrorMessage('');
+                        setAvailability(
+                          option.value,
+                        );
+                      }}
                       style={[
-                        styles.availabilityIcon,
-                        {
-                          backgroundColor: tone.soft,
-                        },
+                        styles.availabilityCard,
+                        selected &&
+                          styles.availabilityCardSelected,
                       ]}
                     >
-                      <Ionicons
-                        name={option.icon}
-                        size={20}
-                        color={tone.color}
-                      />
-                    </View>
-
-                    <View style={styles.availabilityContent}>
-                      <View style={styles.availabilityTitleRow}>
-                        <Text style={styles.availabilityTitle}>
-                          {option.label}
-                        </Text>
-
-                        {selected ? (
-                          <Ionicons
-                            name="checkmark-circle"
-                            size={18}
-                            color={COLORS.navy}
-                          />
-                        ) : null}
+                      <View
+                        style={[
+                          styles.availabilityIcon,
+                          {
+                            backgroundColor:
+                              tone.soft,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name={option.icon}
+                          size={20}
+                          color={tone.color}
+                        />
                       </View>
 
-                      <Text style={styles.availabilityDescription}>
-                        {option.description}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+                      <View
+                        style={
+                          styles.availabilityContent
+                        }
+                      >
+                        <View
+                          style={
+                            styles.availabilityTitleRow
+                          }
+                        >
+                          <Text
+                            style={
+                              styles.availabilityTitle
+                            }
+                          >
+                            {option.label}
+                          </Text>
+
+                          {selected ? (
+                            <Ionicons
+                              name="checkmark-circle"
+                              size={18}
+                              color={COLORS.navy}
+                            />
+                          ) : null}
+                        </View>
+
+                        <Text
+                          style={
+                            styles.availabilityDescription
+                          }
+                        >
+                          {option.description}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                },
+              )}
             </View>
 
             <TouchableOpacity
@@ -788,7 +887,9 @@ export default function ShopOwnerScheduleScreen() {
                 isSavingAvailability ||
                 !availabilityChanged
               }
-              onPress={() => void saveAvailability()}
+              onPress={() =>
+                void saveAvailability()
+              }
               style={[
                 styles.primaryButton,
                 (isSavingAvailability ||
@@ -809,7 +910,9 @@ export default function ShopOwnerScheduleScreen() {
                 />
               )}
 
-              <Text style={styles.primaryButtonText}>
+              <Text
+                style={styles.primaryButtonText}
+              >
                 {isSavingAvailability
                   ? 'Updating availability...'
                   : availabilityChanged
@@ -818,18 +921,17 @@ export default function ShopOwnerScheduleScreen() {
               </Text>
             </TouchableOpacity>
 
-            {/* WEEKLY BUSINESS HOURS */}
-
             <SectionHeading
               title="Weekly business hours"
-              subtitle="Turn each business day on or off, then enter opening and closing time in 24-hour HH:MM format."
+              subtitle="Turn each day on or off, then enter opening and closing times using AM or PM."
             />
 
             <View style={styles.scheduleList}>
               {schedule.map((entry) => {
                 const weekDay = WEEK_DAYS.find(
                   (day) =>
-                    day.value === entry.day_of_week,
+                    day.value ===
+                    entry.day_of_week,
                 );
 
                 return (
@@ -842,7 +944,9 @@ export default function ShopOwnerScheduleScreen() {
                     ]}
                   >
                     <View style={styles.dayHeader}>
-                      <View style={styles.dayIdentity}>
+                      <View
+                        style={styles.dayIdentity}
+                      >
                         <View
                           style={[
                             styles.dayBadge,
@@ -858,12 +962,17 @@ export default function ShopOwnerScheduleScreen() {
                             ]}
                           >
                             {weekDay?.shortLabel ??
-                              entry.day_label.slice(0, 3)}
+                              entry.day_label.slice(
+                                0,
+                                3,
+                              )}
                           </Text>
                         </View>
 
                         <View>
-                          <Text style={styles.dayName}>
+                          <Text
+                            style={styles.dayName}
+                          >
                             {entry.day_label}
                           </Text>
 
@@ -876,7 +985,11 @@ export default function ShopOwnerScheduleScreen() {
                             ]}
                           >
                             {entry.is_open
-                              ? `${formatTime(entry.opens_at)} – ${formatTime(entry.closes_at)}`
+                              ? `${formatTime(
+                                  entry.opens_at,
+                                )} – ${formatTime(
+                                  entry.closes_at,
+                                )}`
                               : 'Closed for bookings'}
                           </Text>
                         </View>
@@ -884,7 +997,9 @@ export default function ShopOwnerScheduleScreen() {
 
                       <Switch
                         value={entry.is_open}
-                        disabled={isSavingSchedule}
+                        disabled={
+                          isSavingSchedule
+                        }
                         onValueChange={(value) =>
                           toggleDay(
                             entry.day_of_week,
@@ -896,7 +1011,9 @@ export default function ShopOwnerScheduleScreen() {
                           true: COLORS.green,
                         }}
                         thumbColor={COLORS.white}
-                        ios_backgroundColor={COLORS.border}
+                        ios_backgroundColor={
+                          COLORS.border
+                        }
                       />
                     </View>
 
@@ -905,18 +1022,26 @@ export default function ShopOwnerScheduleScreen() {
                         <TimeField
                           icon="sunny-outline"
                           label="Opening time"
-                          value={entry.opens_at ?? ''}
-                          placeholder="09:00"
-                          disabled={isSavingSchedule}
+                          value={
+                            entry.opens_at ?? ''
+                          }
+                          placeholder="9:00 AM"
+                          disabled={
+                            isSavingSchedule
+                          }
                           onChange={(value) =>
                             updateScheduleDay(
                               entry.day_of_week,
-                              { opens_at: value },
+                              {
+                                opens_at: value,
+                              },
                             )
                           }
                         />
 
-                        <View style={styles.timeArrow}>
+                        <View
+                          style={styles.timeArrow}
+                        >
                           <Ionicons
                             name="arrow-forward"
                             size={17}
@@ -927,27 +1052,41 @@ export default function ShopOwnerScheduleScreen() {
                         <TimeField
                           icon="moon-outline"
                           label="Closing time"
-                          value={entry.closes_at ?? ''}
-                          placeholder="18:00"
-                          disabled={isSavingSchedule}
+                          value={
+                            entry.closes_at ?? ''
+                          }
+                          placeholder="6:00 PM"
+                          disabled={
+                            isSavingSchedule
+                          }
                           onChange={(value) =>
                             updateScheduleDay(
                               entry.day_of_week,
-                              { closes_at: value },
+                              {
+                                closes_at: value,
+                              },
                             )
                           }
                         />
                       </View>
                     ) : (
-                      <View style={styles.closedNotice}>
+                      <View
+                        style={styles.closedNotice}
+                      >
                         <Ionicons
                           name="moon-outline"
                           size={17}
                           color={COLORS.textMuted}
                         />
-                        <Text style={styles.closedNoticeText}>
-                          Customers will not receive available
-                          appointment times for this day.
+
+                        <Text
+                          style={
+                            styles.closedNoticeText
+                          }
+                        >
+                          Customers will not receive
+                          available appointment times
+                          for this day.
                         </Text>
                       </View>
                     )}
@@ -955,8 +1094,6 @@ export default function ShopOwnerScheduleScreen() {
                 );
               })}
             </View>
-
-            {/* SAVE WEEKLY HOURS */}
 
             <View style={styles.saveCard}>
               <View style={styles.saveHeader}>
@@ -972,9 +1109,11 @@ export default function ShopOwnerScheduleScreen() {
                   <Text style={styles.saveTitle}>
                     Save weekly hours
                   </Text>
+
                   <Text style={styles.saveText}>
-                    Customers will use these hours when StyleHub
-                    calculates available booking dates and times.
+                    Customers will use these hours
+                    when StyleHub calculates
+                    available booking dates and times.
                   </Text>
                 </View>
               </View>
@@ -987,7 +1126,9 @@ export default function ShopOwnerScheduleScreen() {
                 }
                 accessibilityRole="button"
                 accessibilityLabel="Save weekly schedule"
-                onPress={() => void saveSchedule()}
+                onPress={() =>
+                  void saveSchedule()
+                }
                 style={[
                   styles.primaryButton,
                   (isSavingSchedule ||
@@ -1008,7 +1149,11 @@ export default function ShopOwnerScheduleScreen() {
                   />
                 )}
 
-                <Text style={styles.primaryButtonText}>
+                <Text
+                  style={
+                    styles.primaryButtonText
+                  }
+                >
                   {isSavingSchedule
                     ? 'Saving weekly hours...'
                     : scheduleChanged
@@ -1036,6 +1181,7 @@ function SectionHeading({
       <Text style={styles.sectionTitle}>
         {title}
       </Text>
+
       <Text style={styles.sectionSubtitle}>
         {subtitle}
       </Text>
@@ -1055,6 +1201,7 @@ function OverviewStat({
       <Text style={styles.overviewStatValue}>
         {value}
       </Text>
+
       <Text style={styles.overviewStatLabel}>
         {label}
       </Text>
@@ -1100,6 +1247,7 @@ function ScheduleToolRow({
         <Text style={styles.toolTitle}>
           {title}
         </Text>
+
         <Text style={styles.toolDescription}>
           {description}
         </Text>
@@ -1146,11 +1294,13 @@ function TimeField({
           value={value}
           editable={!disabled}
           placeholder={placeholder}
-          placeholderTextColor={COLORS.textLight}
-          maxLength={5}
+          placeholderTextColor={
+            COLORS.textLight
+          }
+          maxLength={8}
           autoCapitalize="none"
           autoCorrect={false}
-          keyboardType="numbers-and-punctuation"
+          keyboardType="default"
           style={styles.timeInput}
           onChangeText={onChange}
         />
@@ -1190,7 +1340,9 @@ function MessageBox({
           }
           size={20}
           color={
-            success ? COLORS.success : COLORS.danger
+            success
+              ? COLORS.success
+              : COLORS.danger
           }
         />
       </View>
@@ -1222,8 +1374,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
-
-  // Updated: same 40px spacing as other Shop Owner screens.
   container: {
     width: '100%',
     maxWidth: LAYOUT.contentMaxWidth,
@@ -1232,13 +1382,11 @@ const styles = StyleSheet.create({
     paddingTop: 40,
     paddingBottom: 48,
   },
-
   topBar: {
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
   },
-
   topIconButton: {
     width: LAYOUT.iconButtonSize,
     height: LAYOUT.iconButtonSize,
@@ -1246,37 +1394,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: RADII.pill,
   },
-
   topBarTitleBlock: {
     flex: 1,
     marginHorizontal: 6,
   },
-
   topBarTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
     textAlign: 'center',
   },
-
   topBarCaption: {
     marginTop: 1,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     textAlign: 'center',
   },
-
   header: {
     marginTop: SPACING.lg,
   },
-
   eyebrow: {
     color: COLORS.accent,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
     letterSpacing: 1.2,
   },
-
   title: {
     maxWidth: 520,
     marginTop: 5,
@@ -1286,7 +1428,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.6,
   },
-
   subtitle: {
     maxWidth: 590,
     marginTop: 8,
@@ -1294,7 +1435,6 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.body,
     lineHeight: 21,
   },
-
   messageBox: {
     marginTop: SPACING.lg,
     flexDirection: 'row',
@@ -1303,7 +1443,6 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: RADII.md,
   },
-
   messageIcon: {
     width: 31,
     height: 31,
@@ -1312,23 +1451,19 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: COLORS.surface,
   },
-
   messageContent: {
     flex: 1,
   },
-
   messageTitle: {
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   messageText: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 18,
   },
-
   loadingCard: {
     marginTop: SPACING.xl,
     alignItems: 'center',
@@ -1339,7 +1474,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xl,
     backgroundColor: COLORS.surface,
   },
-
   loadingIcon: {
     width: 54,
     height: 54,
@@ -1348,14 +1482,12 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   loadingTitle: {
     marginTop: 14,
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   loadingText: {
     maxWidth: 320,
     marginTop: 5,
@@ -1364,7 +1496,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     textAlign: 'center',
   },
-
   overviewCard: {
     marginTop: SPACING.xl,
     padding: 18,
@@ -1372,19 +1503,16 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
     ...SHADOWS.card,
   },
-
   overviewHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-
   overviewLabel: {
     color: '#D4DAE1',
     fontSize: TYPOGRAPHY.caption,
     fontWeight: '600',
   },
-
   overviewValue: {
     marginTop: 4,
     color: COLORS.white,
@@ -1393,7 +1521,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.5,
   },
-
   overviewIcon: {
     width: 48,
     height: 48,
@@ -1402,7 +1529,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: COLORS.navyMuted,
   },
-
   overviewStats: {
     marginTop: 18,
     paddingTop: 16,
@@ -1411,79 +1537,66 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.navyMuted,
   },
-
   overviewStat: {
     minWidth: 58,
   },
-
   overviewStatValue: {
     color: COLORS.white,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   overviewStatLabel: {
     marginTop: 3,
     color: '#D4DAE1',
     fontSize: TYPOGRAPHY.micro,
   },
-
   overviewDivider: {
     width: 1,
     height: 34,
     marginHorizontal: 14,
     backgroundColor: COLORS.navyMuted,
   },
-
   overviewAvailability: {
     flex: 1,
     minWidth: 0,
   },
-
   overviewAvailabilityLabel: {
     color: '#D4DAE1',
     fontSize: TYPOGRAPHY.micro,
   },
-
   overviewAvailabilityRow: {
     marginTop: 5,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-
   overviewAvailabilityDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
   },
-
   overviewAvailabilityValue: {
     flex: 1,
     color: COLORS.white,
     fontSize: TYPOGRAPHY.caption,
     fontWeight: '800',
   },
-
   sectionHeading: {
     marginTop: SPACING.xxl,
     marginBottom: 12,
   },
-
   sectionTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.section,
     fontWeight: '800',
     letterSpacing: -0.3,
   },
-
   sectionSubtitle: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 17,
   },
-
   toolsCard: {
     overflow: 'hidden',
     borderWidth: 1,
@@ -1491,7 +1604,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     backgroundColor: COLORS.surface,
   },
-
   toolRow: {
     minHeight: 72,
     flexDirection: 'row',
@@ -1501,11 +1613,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
-
   toolRowLast: {
     borderBottomWidth: 0,
   },
-
   toolIcon: {
     width: 40,
     height: 40,
@@ -1514,29 +1624,24 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.accentSoft,
   },
-
   toolContent: {
     flex: 1,
     minWidth: 0,
   },
-
   toolTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.secondary,
     fontWeight: '800',
   },
-
   toolDescription: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     lineHeight: 16,
   },
-
   availabilityGrid: {
     gap: 10,
   },
-
   availabilityCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1547,12 +1652,10 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     backgroundColor: COLORS.surface,
   },
-
   availabilityCardSelected: {
     borderColor: COLORS.navy,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   availabilityIcon: {
     width: 42,
     height: 42,
@@ -1560,32 +1663,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 14,
   },
-
   availabilityContent: {
     flex: 1,
     minWidth: 0,
   },
-
   availabilityTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
-
   availabilityTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.body,
     fontWeight: '800',
   },
-
   availabilityDescription: {
     marginTop: 3,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 17,
   },
-
   primaryButton: {
     minHeight: LAYOUT.buttonHeight,
     flexDirection: 'row',
@@ -1597,21 +1695,17 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.primary,
   },
-
   primaryButtonText: {
     color: COLORS.white,
     fontSize: TYPOGRAPHY.body,
     fontWeight: '800',
   },
-
   disabledButton: {
     opacity: 0.46,
   },
-
   scheduleList: {
     gap: 10,
   },
-
   dayCard: {
     padding: 15,
     borderWidth: 1,
@@ -1619,18 +1713,15 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     backgroundColor: COLORS.surface,
   },
-
   dayCardOpen: {
     ...SHADOWS.card,
   },
-
   dayHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
   },
-
   dayIdentity: {
     flex: 1,
     minWidth: 0,
@@ -1638,7 +1729,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 11,
   },
-
   dayBadge: {
     width: 42,
     height: 42,
@@ -1647,27 +1737,22 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   dayBadgeOpen: {
     backgroundColor: COLORS.greenSoft,
   },
-
   dayBadgeText: {
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '800',
   },
-
   dayBadgeTextOpen: {
     color: COLORS.green,
   },
-
   dayName: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.body,
     fontWeight: '800',
   },
-
   dayStatus: {
     maxWidth: 210,
     marginTop: 3,
@@ -1675,15 +1760,12 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     fontWeight: '600',
   },
-
   dayStatusOpen: {
     color: COLORS.green,
   },
-
   dayStatusClosed: {
     color: COLORS.textMuted,
   },
-
   timePanel: {
     marginTop: 14,
     flexDirection: 'row',
@@ -1692,19 +1774,16 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   timeField: {
     flex: 1,
     minWidth: 0,
   },
-
   timeLabel: {
     marginBottom: 6,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.micro,
     fontWeight: '700',
   },
-
   timeInputShell: {
     minHeight: 48,
     flexDirection: 'row',
@@ -1716,7 +1795,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surface,
   },
-
   timeInput: {
     flex: 1,
     minWidth: 0,
@@ -1726,14 +1804,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
-
   timeArrow: {
     width: 32,
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
-
   closedNotice: {
     marginTop: 13,
     flexDirection: 'row',
@@ -1743,14 +1819,12 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     backgroundColor: COLORS.surfaceSoft,
   },
-
   closedNoticeText: {
     flex: 1,
     color: COLORS.textMuted,
     fontSize: TYPOGRAPHY.caption,
     lineHeight: 17,
   },
-
   saveCard: {
     marginTop: 14,
     padding: 16,
@@ -1760,13 +1834,11 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     ...SHADOWS.card,
   },
-
   saveHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 11,
   },
-
   saveIcon: {
     width: 40,
     height: 40,
@@ -1775,17 +1847,14 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: COLORS.accentSoft,
   },
-
   saveCopy: {
     flex: 1,
   },
-
   saveTitle: {
     color: COLORS.text,
     fontSize: TYPOGRAPHY.cardTitle,
     fontWeight: '800',
   },
-
   saveText: {
     marginTop: 3,
     color: COLORS.textMuted,

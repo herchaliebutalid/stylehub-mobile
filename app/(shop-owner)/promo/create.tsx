@@ -1,6 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -15,7 +19,6 @@ import {
 } from 'react-native';
 
 import ShopOwnerPromoForm, {
-  isValidPromoDateTime,
   validatePromoDiscount,
 } from '@/src/components/ShopOwnerPromoForm';
 import { COLORS } from '@/src/constants/colors';
@@ -35,117 +38,77 @@ import type {
   ShopOwnerPromoDiscountType,
   ShopOwnerService,
 } from '@/src/types/shop-owner';
+import {
+  promoDateTimeInputToApi,
+} from '@/src/utils/date-time-input';
 
 export default function CreateShopOwnerPromoScreen() {
-  const {
-    token,
-  } = useAuth();
+  const { token } = useAuth();
 
-  const [
-    services,
-    setServices,
-  ] = useState<ShopOwnerService[]>([]);
+  const [services, setServices] = useState<
+    ShopOwnerService[]
+  >([]);
 
-  const [
-    serviceId,
-    setServiceId,
-  ] = useState<number | null>(null);
+  const [serviceId, setServiceId] = useState<
+    number | null
+  >(null);
 
-  const [
-    title,
-    setTitle,
-  ] = useState('');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
 
-  const [
-    description,
-    setDescription,
-  ] = useState('');
-
-  const [
-    discountType,
-    setDiscountType,
-  ] = useState<ShopOwnerPromoDiscountType>(
-    'percentage',
-  );
-
-  const [
-    discountValue,
-    setDiscountValue,
-  ] = useState('');
-
-  const [
-    startsAt,
-    setStartsAt,
-  ] = useState('');
-
-  const [
-    endsAt,
-    setEndsAt,
-  ] = useState('');
-
-  const [
-    isActive,
-    setIsActive,
-  ] = useState(true);
-
-  const [
-    isLoadingServices,
-    setIsLoadingServices,
-  ] = useState(true);
-
-  const [
-    isSubmitting,
-    setIsSubmitting,
-  ] = useState(false);
-
-  const [
-    errorMessage,
-    setErrorMessage,
-  ] = useState('');
-
-  const loadServices =
-    useCallback(
-      async (): Promise<void> => {
-        if (!token) {
-          setIsLoadingServices(false);
-          return;
-        }
-
-        setIsLoadingServices(true);
-        setErrorMessage('');
-
-        try {
-          const response =
-            await getShopOwnerServices(
-              token,
-            );
-
-          setServices(
-            response.data.services,
-          );
-        } catch (error) {
-          setErrorMessage(
-            error instanceof ApiError
-              ? error.message
-              : 'Unable to load your shop services.',
-          );
-        } finally {
-          setIsLoadingServices(false);
-        }
-      },
-      [
-        token,
-      ],
+  const [discountType, setDiscountType] =
+    useState<ShopOwnerPromoDiscountType>(
+      'percentage',
     );
 
-  useEffect(
-    () => {
-      void loadServices();
+  const [discountValue, setDiscountValue] =
+    useState('');
+
+  const [startsAt, setStartsAt] = useState('');
+  const [endsAt, setEndsAt] = useState('');
+
+  const [isActive, setIsActive] = useState(true);
+
+  const [isLoadingServices, setIsLoadingServices] =
+    useState(true);
+
+  const [isSubmitting, setIsSubmitting] =
+    useState(false);
+
+  const [errorMessage, setErrorMessage] =
+    useState('');
+
+  const loadServices = useCallback(
+    async (): Promise<void> => {
+      if (!token) {
+        setIsLoadingServices(false);
+        return;
+      }
+
+      setIsLoadingServices(true);
+      setErrorMessage('');
+
+      try {
+        const response =
+          await getShopOwnerServices(token);
+
+        setServices(response.data.services);
+      } catch (error) {
+        setErrorMessage(
+          error instanceof ApiError
+            ? error.message
+            : 'Unable to load your shop services.',
+        );
+      } finally {
+        setIsLoadingServices(false);
+      }
     },
-    [
-      loadServices,
-    ],
+    [token],
   );
+
+  useEffect(() => {
+    void loadServices();
+  }, [loadServices]);
 
   function handleBack(): void {
     router.replace(
@@ -154,11 +117,7 @@ export default function CreateShopOwnerPromoScreen() {
   }
 
   async function handleSubmit(): Promise<void> {
-    if (
-      !token
-      ||
-      isSubmitting
-    ) {
+    if (!token || isSubmitting) {
       if (!token) {
         setErrorMessage(
           'Your authenticated session is unavailable.',
@@ -170,129 +129,91 @@ export default function CreateShopOwnerPromoScreen() {
 
     setErrorMessage('');
 
-    const cleanTitle =
-      title.trim();
+    const cleanTitle = title.trim();
+    const cleanDescription = description.trim();
 
-    const cleanDescription =
-      description.trim();
+    const cleanStartsAt = startsAt.trim();
+    const cleanEndsAt = endsAt.trim();
 
-    const cleanStartsAt =
-      startsAt.trim();
+    const apiStartsAt =
+      promoDateTimeInputToApi(cleanStartsAt);
 
-    const cleanEndsAt =
-      endsAt.trim();
+    const apiEndsAt =
+      promoDateTimeInputToApi(cleanEndsAt);
 
     if (
-      cleanTitle.length < 2
-      ||
+      cleanTitle.length < 2 ||
       cleanTitle.length > 150
     ) {
       setErrorMessage(
         'Promotion title must contain between 2 and 150 characters.',
       );
-
       return;
     }
 
-    if (
-      cleanDescription.length > 5000
-    ) {
+    if (cleanDescription.length > 5000) {
       setErrorMessage(
         'Description may not exceed 5000 characters.',
       );
-
       return;
     }
 
-    const discountError =
-      validatePromoDiscount(
-        discountType,
-        discountValue,
-      );
+    const discountError = validatePromoDiscount(
+      discountType,
+      discountValue,
+    );
 
     if (discountError) {
-      setErrorMessage(
-        discountError,
-      );
-
+      setErrorMessage(discountError);
       return;
     }
 
-    if (
-      !isValidPromoDateTime(
-        cleanStartsAt,
-      )
-    ) {
+    if (!apiStartsAt) {
       setErrorMessage(
-        'Start date must use YYYY-MM-DD HH:MM:SS and contain a valid date and time.',
+        'Start date and time must use MM/DD/YYYY h:mm AM/PM.',
       );
-
       return;
     }
 
-    if (
-      !isValidPromoDateTime(
-        cleanEndsAt,
-      )
-    ) {
+    if (!apiEndsAt) {
       setErrorMessage(
-        'End date must use YYYY-MM-DD HH:MM:SS and contain a valid date and time.',
+        'End date and time must use MM/DD/YYYY h:mm AM/PM.',
       );
-
       return;
     }
 
-    if (
-      cleanEndsAt <= cleanStartsAt
-    ) {
+    if (apiEndsAt <= apiStartsAt) {
       setErrorMessage(
         'Promotion end date must be later than its start date.',
       );
-
       return;
     }
 
     setIsSubmitting(true);
 
     try {
-      const response =
-        await createShopOwnerPromo(
-          token,
-          {
-            serviceId,
-
-            title:
-              cleanTitle,
-
-            description:
-              cleanDescription,
-
-            discountType,
-
-            discountValue,
-
-            startsAt:
-              cleanStartsAt,
-
-            endsAt:
-              cleanEndsAt,
-
-            isActive,
-          },
-        );
+      const response = await createShopOwnerPromo(
+        token,
+        {
+          serviceId,
+          title: cleanTitle,
+          description: cleanDescription,
+          discountType,
+          discountValue,
+          startsAt: apiStartsAt,
+          endsAt: apiEndsAt,
+          isActive,
+        },
+      );
 
       router.replace({
         pathname:
           '/(shop-owner)/promo/[promoId]',
-
         params: {
-          promoId:
-            String(
-              response.data.promo.id,
-            ),
-
-          created:
-            '1',
+          promoId: String(
+            response.data.promo.id,
+          ),
+          created: '1',
         },
       });
     } catch (error) {
@@ -307,14 +228,10 @@ export default function CreateShopOwnerPromoScreen() {
   }
 
   return (
-    <SafeAreaView
-      style={styles.safeArea}
-    >
+    <SafeAreaView style={styles.safeArea}>
       <StatusBar
         barStyle="dark-content"
-        backgroundColor={
-          COLORS.background
-        }
+        backgroundColor={COLORS.background}
       />
 
       <KeyboardAvoidingView
@@ -328,21 +245,15 @@ export default function CreateShopOwnerPromoScreen() {
         <ScrollView
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={
-            styles.container
-          }
+          contentContainerStyle={styles.container}
         >
           <View style={styles.topBar}>
             <TouchableOpacity
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel="Back to promotions"
-              onPress={
-                handleBack
-              }
-              style={
-                styles.topIconButton
-              }
+              onPress={handleBack}
+              style={styles.topIconButton}
             >
               <Ionicons
                 name="arrow-back"
@@ -351,33 +262,17 @@ export default function CreateShopOwnerPromoScreen() {
               />
             </TouchableOpacity>
 
-            <View
-              style={
-                styles.topBarTitleBlock
-              }
-            >
-              <Text
-                style={
-                  styles.topBarTitle
-                }
-              >
+            <View style={styles.topBarTitleBlock}>
+              <Text style={styles.topBarTitle}>
                 Create promotion
               </Text>
 
-              <Text
-                style={
-                  styles.topBarCaption
-                }
-              >
+              <Text style={styles.topBarCaption}>
                 Build a customer offer
               </Text>
             </View>
 
-            <View
-              style={
-                styles.topBarSpacer
-              }
-            />
+            <View style={styles.topBarSpacer} />
           </View>
 
           <View style={styles.header}>
@@ -386,11 +281,13 @@ export default function CreateShopOwnerPromoScreen() {
             </Text>
 
             <Text style={styles.title}>
-              Build a clear offer for the right customers
+              Build a clear offer for the right
+              customers
             </Text>
 
             <Text style={styles.subtitle}>
-              Choose the target, discount, campaign period, and whether the
+              Choose the target, discount,
+              campaign period, and whether the
               promotion should be enabled.
             </Text>
           </View>
@@ -410,8 +307,10 @@ export default function CreateShopOwnerPromoScreen() {
               </Text>
 
               <Text style={styles.tipText}>
-                An enabled promotion only becomes visible when its date range
-                is current and the existing promo rules allow it.
+                An enabled promotion only becomes
+                visible when its date range is
+                current and the existing promo
+                rules allow it.
               </Text>
             </View>
           </View>
@@ -426,11 +325,7 @@ export default function CreateShopOwnerPromoScreen() {
                 />
               </View>
 
-              <View
-                style={
-                  styles.errorContent
-                }
-              >
+              <View style={styles.errorContent}>
                 <Text style={styles.errorTitle}>
                   Check promotion details
                 </Text>
@@ -445,9 +340,7 @@ export default function CreateShopOwnerPromoScreen() {
           <View style={styles.formWrap}>
             <ShopOwnerPromoForm
               services={services}
-              isLoadingServices={
-                isLoadingServices
-              }
+              isLoadingServices={isLoadingServices}
               serviceId={serviceId}
               title={title}
               description={description}
@@ -457,30 +350,14 @@ export default function CreateShopOwnerPromoScreen() {
               endsAt={endsAt}
               isActive={isActive}
               disabled={isSubmitting}
-              onServiceIdChange={
-                setServiceId
-              }
-              onTitleChange={
-                setTitle
-              }
-              onDescriptionChange={
-                setDescription
-              }
-              onDiscountTypeChange={
-                setDiscountType
-              }
-              onDiscountValueChange={
-                setDiscountValue
-              }
-              onStartsAtChange={
-                setStartsAt
-              }
-              onEndsAtChange={
-                setEndsAt
-              }
-              onActiveChange={
-                setIsActive
-              }
+              onServiceIdChange={setServiceId}
+              onTitleChange={setTitle}
+              onDescriptionChange={setDescription}
+              onDiscountTypeChange={setDiscountType}
+              onDiscountValueChange={setDiscountValue}
+              onStartsAtChange={setStartsAt}
+              onEndsAtChange={setEndsAt}
+              onActiveChange={setIsActive}
             />
           </View>
 
@@ -500,7 +377,8 @@ export default function CreateShopOwnerPromoScreen() {
                 </Text>
 
                 <Text style={styles.saveText}>
-                  You can edit the promotion, change its schedule, or disable
+                  You can edit the promotion,
+                  change its schedule, or disable
                   it later without deleting it.
                 </Text>
               </View>
@@ -508,18 +386,14 @@ export default function CreateShopOwnerPromoScreen() {
 
             <TouchableOpacity
               activeOpacity={0.84}
-              disabled={
-                isSubmitting
-              }
+              disabled={isSubmitting}
               accessibilityRole="button"
               accessibilityLabel="Create promotion"
-              onPress={
-                () =>
-                  void handleSubmit()
+              onPress={() =>
+                void handleSubmit()
               }
               style={[
                 styles.primaryButton,
-
                 isSubmitting &&
                   styles.disabledButton,
               ]}
@@ -537,11 +411,7 @@ export default function CreateShopOwnerPromoScreen() {
                 />
               )}
 
-              <Text
-                style={
-                  styles.primaryButtonText
-                }
-              >
+              <Text style={styles.primaryButtonText}>
                 {isSubmitting
                   ? 'Creating promotion...'
                   : 'Create promotion'}

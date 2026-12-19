@@ -17,6 +17,7 @@ export interface CustomerAvailableDate {
 }
 
 export interface CustomerAvailableSlot {
+  available_staff_ids: number[];
   starts_at: string;
   ends_at: string;
   label: string;

@@ -1,3 +1,5 @@
+import type { ShopStaff } from '@/src/types/staff';
+
 import type {
   ShopType,
 } from '@/src/types/auth';
@@ -181,6 +183,7 @@ export interface CustomerShop {
 
 export interface CustomerShopDetail
   extends CustomerShop {
+  staff?: ShopStaff[];
   location: CustomerShopLocation;
 
   gallery: CustomerShopGalleryImage[];
@@ -292,6 +295,8 @@ export interface AppointmentServiceSummary {
 
 export interface CustomerAppointment {
   id: number;
+  staff_id: number | null;
+  staff_name_snapshot: string | null;
 
   appointment_date: string;
 
@@ -341,6 +346,7 @@ export interface CustomerAppointmentResponse {
 }
 
 export interface CreateCustomerAppointmentData {
+  staffId: number;
   shopId: number;
 
   serviceId: number;
